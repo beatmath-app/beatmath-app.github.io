@@ -1232,7 +1232,7 @@ function openSelect() {
       <div class="desc">${MODE_DESC[m]}</div>
       <div class="lbl">難易度</div>
       <div class="seg">${LEVELS.map(x => `<button data-lv="${x}" class="${x === l ? 'on' : ''}">${LEVEL_JA[x]}</button>`).join('')}</div>
-      <div class="desc">${m === 'basic' && l === 'easy' ? 'キーワード能力は飛行だけ。パワーとタフネスと飛行で考える' : m === 'basic' && l === 'normal' ? 'クリーチャーが増え、キーワード能力が登場する' : LEVEL_DESC[l]}</div>
+      <div class="desc">${LEVEL_DESC[l]}</div>
       <div class="btnrow" style="display:flex;gap:8px;margin-top:14px"><button class="btn sec" id="selX">閉じる</button><button class="btn" id="selOk">この設定で出題</button></div>
       <button class="howto" id="selHow">遊び方を見る</button></div>`);
     document.querySelectorAll('.selsheet [data-m]').forEach(b => b.onclick = () => { m = b.dataset.m; draw(); });
