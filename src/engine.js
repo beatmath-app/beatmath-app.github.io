@@ -422,7 +422,7 @@ function gradeOptions(opts) {
 }
 
 const LEVELS = {
-  easy:   { me: [2, 3], op: [1, 2], maxPly: 60,  life: [2, 8],  flyP: 0,    tapP: 0.15, kwP: 0,    kwMax: 0, reachP: 0 },   // キーワード能力なし（飛行・到達も付けない）
+  easy:   { me: [2, 3], op: [1, 2], maxPly: 60,  life: [2, 8],  flyP: 0.25, tapP: 0.15, kwP: 0,    kwMax: 0, reachP: 0 },   // キーワード能力は飛行だけ（到達なども付けない）
   normal: { me: [2, 3], op: [2, 3], maxPly: 60, life: [2, 12], flyP: 0.2,  tapP: 0.25, kwP: 0.45, kwMax: 2 },
   hard:   { me: [3, 4], op: [2, 4], maxPly: 60, life: [3, 14], flyP: 0.2,  tapP: 0.3,  kwP: 0.55, kwMax: 2, maxTotal: 6 },
 };
