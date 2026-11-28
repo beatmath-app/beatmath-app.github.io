@@ -422,17 +422,17 @@ function gradeOptions(opts) {
 }
 
 const LEVELS = {
-  easy:   { me: [2, 3], op: [1, 2], maxPly: 60,  life: [2, 8],  flyP: 0.25, tapP: 0.15, kwP: 0.3,  kwMax: 1 },
+  easy:   { me: [2, 3], op: [1, 2], maxPly: 60,  life: [2, 8],  flyP: 0.25, tapP: 0.15, kwP: 0,    kwMax: 0, reachP: 0 },   // キーワード能力は飛行だけ（到達なども付けない）
   normal: { me: [2, 3], op: [2, 3], maxPly: 60, life: [2, 12], flyP: 0.2,  tapP: 0.25, kwP: 0.45, kwMax: 2 },
   hard:   { me: [3, 4], op: [2, 4], maxPly: 60, life: [3, 14], flyP: 0.2,  tapP: 0.3,  kwP: 0.55, kwMax: 2, maxTotal: 6 },
 };
 
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
-function randCreature(flyP, kwP = 0, kwMax = 0, pool = KW_POOL_BASIC) {
+function randCreature(flyP, kwP = 0, kwMax = 0, pool = KW_POOL_BASIC, reachP = 0.1) {
   const p = rint(1, 5);
   const t = Math.max(1, Math.min(6, p + rint(-2, 2)));
   const fly = Math.random() < flyP;
-  const c = { p, t, fly, reach: !fly && Math.random() < 0.1 };
+  const c = { p, t, fly, reach: !fly && Math.random() < reachP };
   return addKeywords(c, kwP, kwMax, pool);
 }
 
@@ -462,8 +462,8 @@ function tryPuzzle(levelName, lazy = false) {
   let nm = rint(L.me[0], L.me[1]), no = rint(L.op[0], L.op[1]);
   if (L.maxTotal && nm + no > L.maxTotal) { if (Math.random() < 0.5) nm--; else no--; }
   const board = { me: [], op: [] };
-  for (let i = 0; i < nm; i++) board.me.push(randCreature(L.flyP, L.kwP, L.kwMax));
-  for (let i = 0; i < no; i++) board.op.push(randCreature(L.flyP, L.kwP, L.kwMax));
+  for (let i = 0; i < nm; i++) board.me.push(randCreature(L.flyP, L.kwP, L.kwMax, undefined, L.reachP));
+  for (let i = 0; i < no; i++) board.op.push(randCreature(L.flyP, L.kwP, L.kwMax, undefined, L.reachP));
   board.me.sort((a, b) => b.p - a.p || b.t - a.t);
   board.op.sort((a, b) => b.p - a.p || b.t - a.t);
   let tapped = 0;
