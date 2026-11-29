@@ -987,7 +987,7 @@ function makeSolver(maxPly, tp) {
     let cur = s;
     for (let n = 0; n < limit; n++) {
       if (cur.vanilla) { if (cur.approx) evs.push({ t: 'approx' }); evs.push(...vanillaLine(cur, maxPly)); break; }
-      if (cur.val !== undefined) { evs.push({ t: cur.leaf ? 'horizon' : 'end', val: cur.val }); break; }
+      if (cur.val !== undefined) { evs.push({ t: cur.leaf ? 'horizon' : cur.stalemate ? 'loop' : 'end', val: cur.val }); break; }
       const ch = children(cur, maxPly);
       const maxer = cur.dec === 0;
       const vals = ch.map(c => search(c.s));
@@ -1030,6 +1030,7 @@ function v1StepsToEvents(steps, firstHasNoTurn) {
       if (x.gainAbs) for (const sd of [0, 1]) if (x.gainAbs[sd]) evs.push({ t: 'gain', side: sd, n: x.gainAbs[sd], ll: true });
     }
     if (x.life[0] <= 0 || x.life[1] <= 0) { evs.push({ t: 'end' }); return evs; }
+    if (x.loop) { evs.push({ t: 'loop' }); return evs; }
     if (x.cut) { evs.push({ t: 'cut' }); return evs; }
   }
   evs.push({ t: 'horizon' });
@@ -1093,12 +1094,13 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
     }
     return opts;
   };
-  const outer = deadline, t0 = Date.now();
-  let res = null;
+  const outer = deadline;
+  let res = null, t0 = 0;
   for (const d of depths) {
     solver.setDepth(d); solver.resetCap();
+    // 持ち時間は、最初の深さを読み切った後から数える（最初の深さに時間がかかる盤面でも、深く読み直す時間を残す）
     if (res) deadline = outer ? Math.min(outer, t0 + budgetMs) : t0 + budgetMs;
-    try { res = { opts: evalAll(d), depth: d }; }
+    try { res = { opts: evalAll(d), depth: d }; if (!t0) t0 = Date.now(); }
     catch (e) { if (e !== ABORT || !res) throw e; break; }
     finally { deadline = outer; }
     if (!solver.capped()) break;   // 深さの限界に一度も当たらずに読み切れた

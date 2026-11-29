@@ -617,7 +617,13 @@ function lineHtml(line, outcome) {
     const b = blocks[bi];
     const note = b.ev.some(e => e.t === 'approx') ? '<span class="note">※ここから先は、残った手札を考慮しない近似で読んでいます</span><br>' : '';
     if (!active(b)) {
-      if (!blocks.slice(bi).some(active)) { flushIdle(); html += `${note ? `<div class="idle">${note}</div>` : ''}<div class="end open">以降はお互いに動けず、膠着します</div>`; return html; }
+      if (!blocks.slice(bi).some(active)) {
+        // 残りの手番がすべて「攻撃なし」：にらみ合いで終わったときだけ「膠着」。読みの上限で打ち切ったときは、その旨を出す
+        flushIdle();
+        const horizon = line.some(e => e.t === 'horizon') && !line.some(e => e.t === 'loop');
+        html += `${note ? `<div class="idle">${note}</div>` : ''}<div class="end open">${horizon ? `→ ここで読みの上限（${puzzle.maxPly / 2}往復）。決着つかずとして、その時点の盤面の評価で比較` : '以降はお互いに動けず、膠着します'}</div>`;
+        return html;
+      }
       if (!idleRun) idleFirst = b;
       idleRun++; idleNote = idleNote || note; continue;
     }
