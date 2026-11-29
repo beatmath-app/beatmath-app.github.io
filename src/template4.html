@@ -15,6 +15,17 @@
 .card .kw{flex-direction:row;flex-wrap:wrap;gap:2px}
 .card .kw .chip{font-size:9px;padding:0 4px;line-height:1.5}
 .card.newc{border-style:dashed;border-color:#b98cff}
+/* 飛行（浮いて上下し、床に影）・到達（相手に向けた弓矢）のエフェクト */
+.card .fx{position:absolute;pointer-events:none}
+.card > div{position:relative;z-index:1}
+.card.flyc{animation:floatY 3s ease-in-out infinite}
+.card.flyc .fx.shadow{left:4%;right:4%;bottom:-20px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.95),rgba(0,0,0,.55) 55%,rgba(0,0,0,0));animation:shadowY 3s ease-in-out infinite;z-index:-1}
+@keyframes floatY{0%,100%{translate:0 -6px}50%{translate:0 -12px}}
+@keyframes shadowY{0%,100%{translate:0 6px;scale:1;opacity:1}50%{translate:0 12px;scale:.8;opacity:.65}}
+.card .fx.emb{left:50%;top:50%;width:96px;height:64px;margin:-38px 0 0 -48px;z-index:0}
+.card .fx.bow{opacity:.9;filter:drop-shadow(0 0 2px rgba(170,240,255,.95)) drop-shadow(0 0 7px rgba(100,210,255,.7))}
+.card .fx.wings{opacity:.8;filter:drop-shadow(0 0 2px rgba(255,250,235,.95)) drop-shadow(0 0 7px rgba(255,214,130,.55))}
+@media (prefers-reduced-motion:reduce){.card.flyc{animation:none;translate:0 -9px}.card.flyc .fx.shadow{animation:none;translate:0 9px}}
 .card.dfc{opacity:.75}
 .castbtn{display:block;margin:8px auto 0;padding:7px 12px;border-radius:999px;border:1.5px dashed #b98cff;background:transparent;color:#e6d6ff;font:inherit;font-weight:800;font-size:12px}
 .castbtn.on{background:#b98cff;color:#1d1030;border-style:solid}
@@ -533,8 +544,20 @@ function creText(id) {
   return base + (k.length ? '<br>' + k.map(l => `${l}：${KW_DESC[l.startsWith('護法') ? '護法' : l]}`).join('<br>') : '');
 }
 
+// 飛行：カードが浮いてゆっくり上下し、床に影が残る＋中央に光る翼／到達：中央に光る弓矢（矢は上向き）
+const BOW_SVG = `<svg class="fx emb bow" viewBox="0 0 96 64" aria-hidden="true">`
+  + `<path d="M3 38 C7 38 11 36 13 31 C21 15 38 11 48 11 C58 11 75 15 83 31 C85 36 89 38 93 38" fill="none" stroke="#bdf4ff" stroke-width="2.4" stroke-linecap="round"/>`
+  + `<path d="M7 37 L48 47 L89 37" fill="none" stroke="#e8fbff" stroke-width="1"/>`
+  + `<line x1="48" y1="51" x2="48" y2="2" stroke="#e8fbff" stroke-width="1.6"/>`
+  + `<path d="M43.5 9 L48 0 L52.5 9 Z" fill="#e8fbff"/>`
+  + `<path d="M44 55 L48 50 L52 55 M44 59 L48 54 L52 59" fill="none" stroke="#bdf4ff" stroke-width="1.2"/></svg>`;
+// 天使の羽：外側は大きな弧を描いて下で尖った羽根に分かれ、内側の上に小さな羽根の段が並ぶ。左の羽を描いて右は鏡写し
+const WING_HALF = `<path d="M36 4 C21 2 6 16 4 33 C3 46 8 56 15 63 C15 59 14 57 13 55 C16 59 19 61 22 62 C21 59 20 57 20 55 C23 57 26 58 28 58 C26 52 25 46 26 40 C27 30 30 17 36 4 Z"/><path d="M33 9 C38 10 42 13 44 16 C45 18 45 20 44 21 C46 23 47 26 46 30 C45 37 42 43 37 47 C36 45 35 44 34 44 C33 46 32 47 31 47 C30 45 29 44 28 44 C27 38 28 26 33 9 Z"/><path d="M31 18 C32 21 34 22 36 21 M35 17 C36 20 38 21 40 20 M39 18 C40 21 42 21 43 20" fill="none"/><path d="M30 27 C31 30 33 31 35 30 M34 26 C35 29 37 30 39 29 M38 26 C39 29 41 29 43 28" fill="none"/><path d="M29 36 C30 39 32 40 34 39 M33 35 C34 38 36 39 38 38" fill="none"/>`;
+const WINGS_SVG = `<svg class="fx emb wings" viewBox="0 0 96 64" aria-hidden="true"><g fill="rgba(255,255,255,.16)" stroke="#fffaf0" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round">`
+  + `<g>${WING_HALF}</g><g transform="translate(96 0) scale(-1 1)">${WING_HALF}</g></g></svg>`;
+const fxHtml = c => (c.fly ? '<div class="fx shadow"></div>' + WINGS_SVG : '') + (c.reach ? BOW_SVG : '');
 function cardHtml(c, side, i, extra) {
-  return `<div class="card ${extra || ''}" data-i="${i}"><div><div class="id">${NM[side][i]}</div><div class="kw">${kwHtml(c)}</div></div><div class="pt">${c.p}/${c.t}</div></div>`;
+  return `<div class="card ${extra || ''}${c.fly ? ' flyc' : ''}" data-i="${i}">${fxHtml(c)}<div><div class="id">${NM[side][i]}</div><div class="kw">${kwHtml(c)}</div></div><div class="pt">${c.p}/${c.t}</div></div>`;
 }
 function atkLabel(arr) { return arr.length ? arr.map(i => NM[0][i]).join('・') + ' で攻撃' : '攻撃しない'; }
 function optLabel(o) { return (o.cast ? `${NM[0][slotOf(o.cast)]}を唱えて ` : '') + atkLabel(o.attackers); }
