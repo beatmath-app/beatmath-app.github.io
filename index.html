@@ -233,9 +233,9 @@ h1 span{color:var(--gold)}
 .card.flyc .fx.shadow{left:4%;right:4%;bottom:-20px;height:14px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.95),rgba(0,0,0,.55) 55%,rgba(0,0,0,0));animation:shadowY 3s ease-in-out infinite;z-index:-1}
 @keyframes floatY{0%,100%{translate:0 -6px}50%{translate:0 -12px}}
 @keyframes shadowY{0%,100%{translate:0 6px;scale:1;opacity:1}50%{translate:0 12px;scale:.8;opacity:.65}}
-.card .fx.bow{left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;opacity:.85;filter:drop-shadow(0 0 3px rgba(150,240,255,.9)) drop-shadow(0 0 8px rgba(110,220,255,.6));z-index:0}
-.card .fx.bow.up{translate:0 -14px}
-.card .fx.bow.down{rotate:180deg;translate:0 14px}
+.card .fx.emb{left:50%;top:50%;width:96px;height:64px;margin:-38px 0 0 -48px;z-index:0}
+.card .fx.bow{opacity:.9;filter:drop-shadow(0 0 2px rgba(170,240,255,.95)) drop-shadow(0 0 7px rgba(100,210,255,.7))}
+.card .fx.wings{opacity:.85;filter:drop-shadow(0 0 2px rgba(190,225,255,.95)) drop-shadow(0 0 7px rgba(120,180,255,.6))}
 @media (prefers-reduced-motion:reduce){.card.flyc{animation:none;translate:0 -9px}.card.flyc .fx.shadow{animation:none;translate:0 9px}}
 .card.dfc{opacity:.75}
 .castbtn{display:block;margin:8px auto 0;padding:7px 12px;border-radius:999px;border:1.5px dashed #b98cff;background:transparent;color:#e6d6ff;font:inherit;font-weight:800;font-size:12px}
@@ -2689,15 +2689,20 @@ function creText(id) {
   return base + (k.length ? '<br>' + k.map(l => `${l}：${KW_DESC[l.startsWith('護法') ? '護法' : l]}`).join('<br>') : '');
 }
 
-// 飛行：カードが浮いてゆっくり上下し、床に影が残る／到達：矢をつがえた弓を相手に向ける（自分のカードは上、相手のカードは下）
-const BOW_SVG = dir => `<svg class="fx bow ${dir}" viewBox="0 0 62 62" aria-hidden="true">`
-  + `<path d="M8 40 C14 18 48 18 54 40" fill="none" stroke="#a8f3ff" stroke-width="3" stroke-linecap="round"/>`
-  + `<path d="M8 40 L31 46 L54 40" fill="none" stroke="#e2fff0" stroke-width="1.2"/>`
-  + `<line x1="31" y1="47" x2="31" y2="6" stroke="#e2fff0" stroke-width="1.8"/>`
-  + `<path d="M25 13 L31 3 L37 13 Z" fill="#e2fff0"/><path d="M27 52 L31 47 L35 52 M27 56 L31 51 L35 56" fill="none" stroke="#a8f3ff" stroke-width="1.3"/></svg>`;
-const fxHtml = (c, side) => (c.fly ? '<div class="fx shadow"></div>' : '') + (c.reach ? BOW_SVG(side === 0 ? 'up' : 'down') : '');
+// 飛行：カードが浮いてゆっくり上下し、床に影が残る＋中央に光る翼／到達：中央に光る弓矢（矢は上向き）
+const BOW_SVG = `<svg class="fx emb bow" viewBox="0 0 96 64" aria-hidden="true">`
+  + `<path d="M3 38 C7 38 11 36 13 31 C21 15 38 11 48 11 C58 11 75 15 83 31 C85 36 89 38 93 38" fill="none" stroke="#bdf4ff" stroke-width="2.4" stroke-linecap="round"/>`
+  + `<path d="M7 37 L48 47 L89 37" fill="none" stroke="#e8fbff" stroke-width="1"/>`
+  + `<line x1="48" y1="51" x2="48" y2="2" stroke="#e8fbff" stroke-width="1.6"/>`
+  + `<path d="M43.5 9 L48 0 L52.5 9 Z" fill="#e8fbff"/>`
+  + `<path d="M44 55 L48 50 L52 55 M44 59 L48 54 L52 59" fill="none" stroke="#bdf4ff" stroke-width="1.2"/></svg>`;
+const WINGS_SVG = `<svg class="fx emb wings" viewBox="0 0 96 64" aria-hidden="true"><g fill="none" stroke="#cfeaff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">`
+  + `<path d="M46 40 C38 26 24 16 4 12 C10 18 12 22 12 26 C8 26 6 28 6 30 C12 31 16 33 18 36 C14 37 13 39 13 40 C22 42 32 44 46 40 Z" fill="rgba(190,225,255,.18)"/>`
+  + `<path d="M50 40 C58 26 72 16 92 12 C86 18 84 22 84 26 C88 26 90 28 90 30 C84 31 80 33 78 36 C82 37 83 39 83 40 C74 42 64 44 50 40 Z" fill="rgba(190,225,255,.18)"/>`
+  + `<path d="M44 38 C34 28 24 24 12 26 M42 40 C34 34 26 33 18 36 M88 0" opacity=".7"/><path d="M52 38 C62 28 72 24 84 26 M54 40 C62 34 70 33 78 36" opacity=".7"/></g></svg>`;
+const fxHtml = c => (c.fly ? '<div class="fx shadow"></div>' + WINGS_SVG : '') + (c.reach ? BOW_SVG : '');
 function cardHtml(c, side, i, extra) {
-  return `<div class="card ${extra || ''}${c.fly ? ' flyc' : ''}" data-i="${i}">${fxHtml(c, side)}<div><div class="id">${NM[side][i]}</div><div class="kw">${kwHtml(c)}</div></div><div class="pt">${c.p}/${c.t}</div></div>`;
+  return `<div class="card ${extra || ''}${c.fly ? ' flyc' : ''}" data-i="${i}">${fxHtml(c)}<div><div class="id">${NM[side][i]}</div><div class="kw">${kwHtml(c)}</div></div><div class="pt">${c.p}/${c.t}</div></div>`;
 }
 function atkLabel(arr) { return arr.length ? arr.map(i => NM[0][i]).join('・') + ' で攻撃' : '攻撃しない'; }
 function optLabel(o) { return (o.cast ? `${NM[0][slotOf(o.cast)]}を唱えて ` : '') + atkLabel(o.attackers); }
