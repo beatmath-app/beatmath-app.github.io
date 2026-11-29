@@ -1349,7 +1349,8 @@ function gradeRead(options) {
   const maxEv = Math.max(...pool.map(o => o.ev));
   for (const o of options) {
     const ok = !elig.length || canWin(o);
-    o.grade = ok && o.ev >= maxEv - 0.05 ? 'best' : ok && o.ev >= maxEv - 0.15 ? 'slow' : 'loss';
+    // 一度も勝てない手は◎にしないが、勝率が最善と同じ（差5%以内、またはそれ以上）なら ○惜しい（正解扱い）
+    o.grade = ok ? (o.ev >= maxEv - 0.05 ? 'best' : o.ev >= maxEv - 0.15 ? 'slow' : 'loss') : (o.ev >= maxEv - 0.05 ? 'slow' : 'loss');
   }
   return maxEv;
 }

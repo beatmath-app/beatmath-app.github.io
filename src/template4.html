@@ -813,7 +813,9 @@ function readResultHtml() {
   const GR = { best: 0, slow: 1, loss: 2 };
   const sorted = P.opts.slice().sort((a, b) => GR[a.grade] - GR[b.grade] || b.ev - a.ev);
   let hint = `あなたの攻撃は、相手が${caseSummary(you)}。`;
-  if (!you.cells.some(c => c.c.cls === 'win')) hint += `<br>どの候補でも<b>一度も勝てない</b>ので、期待値が高くても正解にはなりません。`;
+  if (!you.cells.some(c => c.c.cls === 'win')) hint += you.grade === 'slow'
+    ? `<br>どの候補でも<b>一度も勝てない</b>ので◎にはなりませんが、勝率は最善と同じなので○（正解扱い）です。`
+    : `<br>どの候補でも<b>一度も勝てない</b>手です。勝率が最善と同じなら○になりますが、最善より低いため不正解です。`;
   if (you.grade !== 'best') hint += `<br>最善手（${optLabel(top)}）は、${caseSummary(top)}。`;
   const vopt = P.opts[vo], cell = vopt.cells[vs];
   return `<div class="result">
@@ -827,7 +829,7 @@ function readResultHtml() {
       const oi = P.opts.indexOf(o);
       return `<tr class="${o === you ? 'you' : ''}"><td><span class="mk" style="color:${o.grade === 'best' ? 'var(--good)' : o.grade === 'slow' ? 'var(--warn)' : 'var(--bad)'}">${MARK[o.grade]}</span>${optShort(o)}${o === you ? '<span class="tag you">あなた</span>' : ''}</td>${o.cells.map((c, si) => `<td><span class="cell ${cellCls(c.c)} ${lineOpen && oi === vo && si === vs ? 'sel' : ''}" data-cell="${oi},${si}">${cellTxt(c.c)}${c.c.n ? `<small>${c.c.mine ? '自' : '敵'}${c.c.n}T</small>` : ''}</span></td>`).join('')}<td>${pct(o.ev)}</td></tr>`;
     }).join('')}</tbody></table>
-    ${legendHtml('<b>◎</b> 最善（勝てる手の中で勝率の差5%以内）<br><b>○</b> 惜しい（15%以内・正解扱い）<br><b>×</b> 不正解（一度も勝てない手を含む）<br><b>勝</b>＝勝ち　<b>負</b>＝負け　<b>分</b>＝決着つかず（小さい数字は決着するターン）')}
+    ${legendHtml('<b>◎</b> 最善（勝てる手の中で勝率の差5%以内）<br><b>○</b> 惜しい（15%以内・正解扱い。一度も勝てない手は最善と同じ勝率のとき）<br><b>×</b> 不正解（一度も勝てず、勝率も最善より低い手を含む）<br><b>勝</b>＝勝ち　<b>負</b>＝負け　<b>分</b>＝決着つかず（小さい数字は決着するターン）')}
     ${lineSection(`${optLabel(vopt)} × 相手が${scenShort(P.scen[vs])}`, `<div class="line">${lineHtml(cell.line, cell.c)}</div>`)}
     ${shareHtml()}
     ${nextButtons()}
