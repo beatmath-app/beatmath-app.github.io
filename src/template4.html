@@ -65,6 +65,18 @@
 .stbl small{display:block;color:var(--sub);font-size:10px}
 .sheet .close{margin-top:14px;width:100%}
 .sheet{max-height:88vh;overflow:auto}
+.revbar.ryo{background:rgba(185,140,255,.12);border-color:var(--spell)}
+.revbar .bs{display:flex;gap:10px;flex:none}
+.revbar .rt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ryonote{background:rgba(185,140,255,.10);border:1px solid var(--spell);border-radius:12px;padding:9px 12px;margin:12px 0 4px;font-size:13px;line-height:1.7}
+.ryonote b{color:var(--spell)}
+.ryolist{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px;max-height:58vh;overflow:auto}
+.ryolist button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:13.5px;font-weight:700}
+.ryolist .no{flex:none;width:24px;height:24px;border-radius:50%;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--sub)}
+.ryolist .tt{flex:1;min-width:0}
+.ryolist .tt small{display:block;font-size:11px;color:var(--sub);font-weight:700;margin-top:1px}
+.ryolist .rs{flex:none;font-size:15px;color:var(--sub);width:22px;text-align:center}
+.ryolist .rs.ok{color:var(--gold)}.ryolist .rs.ng{color:var(--bad)}
 .linkbar{background:var(--panel2);border:1px dashed var(--line);border-radius:12px;padding:7px 12px;margin-bottom:10px;font-size:12px;color:var(--sub)}
 .pname{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:12px;color:var(--sub);font-weight:700}
 .pname input{flex:1;min-width:0;background:#0e1018;border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:8px 10px}
@@ -179,6 +191,7 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
 </header>
 <div class="bar">
   <button class="selbtn" id="selBtn"></button>
+  <button class="ic" id="ryoBtn">💎<small>良問集</small></button>
   <button class="ic" id="revBtn">📚<small>復習</small><span class="n" id="revN">0</span></button>
   <button class="ic" id="statBtn">📊<small>成績</small></button>
   <button class="ic" id="recBtn">🏆<small>ランキング</small></button>
@@ -195,6 +208,7 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
 <div class="toast" id="toast"></div>
 
 <script id="bank" type="application/json">/*BANK*/</script>
+<script id="ryomon" type="application/json">/*RYOMON*/</script>
 <script id="v1-src" type="text/plain">
 /*ENGINE1*/
 </script>
@@ -310,6 +324,10 @@ const emptyStats = () => ({ n: 0, best: 0, slow: 0, streak: 0, top: 0 });
 let stats = store.get('cd_stats3', {});
 MODES.forEach(m => { stats[m] = stats[m] || {}; LEVELS.forEach(l => { stats[m][l] = stats[m][l] || emptyStats(); }); });
 let review = store.get('cd_review', []);
+// 良問集：手で選んだ問題（src/ryomon.json の { id: 問題ID, title: 見出し, note: 解いた後に出すひとこと }）を順番に解く。成績・連続記録の対象外
+let RYOMON = []; try { RYOMON = JSON.parse(document.getElementById('ryomon').textContent).filter(q => q && q.id); } catch (e) { RYOMON = []; }
+let ryoDone = store.get('cd_ryomon', {});           // { 問題ID: { ok: 一度でも正解した, n: 解いた回数 } }
+let ryoIdx = -1;                                    // 良問集で解いている問題の番号（-1：良問集ではない）
 let BANK = {}; try { BANK = JSON.parse(document.getElementById('bank').textContent); } catch (e) { BANK = {}; }
 // 解いた同梱問題は問題IDで記録（問題集を差し替えても番号がずれないように。旧版の番号での記録 cd_seen_read は使わない）
 let seen = store.get('cd_seen_read2', { easy: [], normal: [], hard: [] });
@@ -440,7 +458,7 @@ function fromBank(l) {
 function setPuzzle(p, fresh = true) {
   puzzle = p; p.mode = p.mode || mode; p.id = encode(p); p.fresh = fresh && !reviewing;
   if (p.fresh && p.level === 'hard') { pending[p.mode] = p.id; store.set('cd_pending', pending); }
-  curRec = { id: p.id, fresh: p.fresh, answered: false }; store.set('cd_cur', curRec);
+  curRec = { id: p.id, fresh: p.fresh, answered: false }; if (ryoIdx >= 0) curRec.ryo = ryoIdx; store.set('cd_cur', curRec);
   sel = new Set(); castSel = null; answered = false; viewIdx = -1; viewCell = null; lineOpen = false; showCard = -1;
   setHash(p.id);
   render();
@@ -458,6 +476,7 @@ function requestLines(p) {
 }
 function loading(msg) { app.innerHTML = `<div class="loading">${msg}</div>`; }
 async function newPuzzle() {
+  ryoIdx = -1;
   if (level === 'hard' && !reviewing && pending[mode]) {
     const id = pending[mode];
     if (await loadId(id, true)) return;
@@ -487,6 +506,7 @@ async function loadId(id, fresh) {
   const skip = msg => {
     for (const m of MODES) if (pending[m] === id) { delete pending[m]; store.set('cd_pending', pending); }
     const i = review.findIndex(r => r.id === id); if (i >= 0) { review.splice(i, 1); saveReview(); }
+    if (ryoIdx >= 0) { toast('この良問は読み込めないため、とばします'); ryoNext(); return true; }
     if (reviewing) {
       if (review.length) return loadId(review[0].id);
       reviewing = false; toast('復習完了！'); newPuzzle(); return true;
@@ -513,9 +533,42 @@ async function loadId(id, fresh) {
 function saveReview() { store.set('cd_review', review); const n = document.getElementById('revN'); n.textContent = review.length; n.classList.toggle('z', !review.length); }
 function startReview() {
   if (!review.length) { toast('復習する問題はありません（間違えた問題がここにたまります）'); return; }
-  reviewing = true; loadId(review[0].id);
+  ryoIdx = -1; reviewing = true; loadId(review[0].id);
 }
 function stopReview() { reviewing = false; newPuzzle(); }
+
+// ---------- 良問集 ----------
+const ryoQ = () => ryoIdx >= 0 ? RYOMON[ryoIdx] : null;
+const ryoTitle = i => RYOMON[i].title || `良問 ${i + 1}`;
+function showRyomon() {
+  const okN = RYOMON.filter(q => ryoDone[q.id] && ryoDone[q.id].ok).length;
+  const row = (q, i) => {
+    const sp = decode(q.id), d = ryoDone[q.id];
+    const st = d ? (d.ok ? '<span class="rs ok">◎</span>' : '<span class="rs ng">✗</span>') : '<span class="rs">－</span>';
+    return `<button data-ryo="${i}"><span class="no">${i + 1}</span><span class="tt">${esc(ryoTitle(i))}<small>${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}</small></span>${st}</button>`;
+  };
+  openSheet(`<div class="ryosheet"><h2>💎 良問集</h2>
+    <div class="hint">えりすぐりの問題を順番に解けます（成績・連続記録の対象外）。${RYOMON.length ? `正解 <b>${okN}</b>/${RYOMON.length}問` : ''}</div>
+    ${RYOMON.length ? `<div class="ryolist">${RYOMON.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ問題がありません。お楽しみに！</div>'}
+    <div class="btnrow">${RYOMON.length ? `<button class="btn sec" id="ryoX">閉じる</button><button class="btn" id="ryoGo">${okN < RYOMON.length && okN ? '続きから解く' : '最初から解く'}</button>` : '<button class="btn sec" id="ryoX">閉じる</button>'}</div></div>`);
+  document.querySelectorAll('[data-ryo]').forEach(b => b.onclick = () => startRyomon(+b.dataset.ryo));
+  document.getElementById('ryoX').onclick = closeSheet;
+  const go = document.getElementById('ryoGo');
+  if (go) go.onclick = () => { const i = RYOMON.findIndex(q => !(ryoDone[q.id] && ryoDone[q.id].ok)); startRyomon(okN && i >= 0 ? i : 0); };
+}
+function startRyomon(i) {
+  closeSheet(); window.scrollTo(0, 0);
+  reviewing = false; ryoIdx = i;
+  loadId(RYOMON[i].id, false);
+}
+function ryoNext() {
+  if (ryoIdx >= 0 && ryoIdx < RYOMON.length - 1) { startRyomon(ryoIdx + 1); return; }
+  toast('良問集を解き終えました！'); newPuzzle();
+}
+function ryoNoteHtml() {
+  const q = ryoQ();
+  return q && q.note && puzzle.id === q.id ? `<div class="ryonote"><b>💎 ひとこと</b><br>${esc(q.note).replace(/\n/g, '<br>')}</div>` : '';
+}
 
 // ---------- text helpers ----------
 const sideName = s => s === 0 ? 'あなた' : '相手';
@@ -698,7 +751,8 @@ function hasteInHand() { return (puzzle.hand[0] || []).find(id => isCre(id) && h
 function render() {
   const P = puzzle, B = P.board;
   const read = P.mode === 'read', fdn = P.mode !== 'basic';
-  let html = reviewing ? `<div class="revbar"><span>📚 復習中（残り${review.length}問）</span><button id="revStop">やめる</button></div>`
+  let html = ryoQ() ? `<div class="revbar ryo"><span class="rt">💎 良問集 ${ryoIdx + 1}/${RYOMON.length}・${esc(ryoTitle(ryoIdx))}</span><span class="bs"><button id="ryoList">一覧</button><button id="ryoStop">やめる</button></span></div>`
+    : reviewing ? `<div class="revbar"><span>📚 復習中（残り${review.length}問）</span><button id="revStop">やめる</button></div>`
     : !P.fresh ? `<div class="linkbar">🔗 リンクから開いた問題です（成績・連続記録の対象外）</div>` : '';
   html += `
   <div class="zone op">
@@ -787,6 +841,7 @@ function resultHtml() {
       <button data-v="${yi}" class="${viewIdx === yi ? 'on' : ''}">あなたの攻撃</button>
       <button data-v="${bi}" class="${viewIdx === bi ? 'on' : ''}">AIの最善手</button>
     </div><div class="line">${lineHtml(vo.line, vo.c)}</div>`)}
+    ${ryoNoteHtml()}
     ${shareHtml()}
     ${nextButtons()}
   </div>`;
@@ -837,6 +892,7 @@ function readResultHtml() {
     }).join('')}</tbody></table>
     ${legendHtml('<b>◎</b> 最善（勝てる手の中で勝率の差5%以内）<br><b>○</b> 惜しい（15%以内・正解扱い。一度も勝てない手は最善と同じ勝率のとき）<br><b>×</b> 不正解（一度も勝てず、勝率も最善より低い手を含む）<br><b>勝</b>＝勝ち　<b>負</b>＝負け　<b>分</b>＝決着つかず（小さい数字は決着するターン）')}
     ${lineSection(`${optLabel(vopt)} × 相手が${scenShort(P.scen[vs])}`, `<div class="line">${lineHtml(cell.line, cell.c)}</div>`)}
+    ${ryoNoteHtml()}
     ${shareHtml()}
     ${nextButtons()}
   </div>`;
@@ -845,7 +901,7 @@ function legendHtml(inner) {
   return `<button class="lgbtn" id="lgBtn">${showLegend ? '▲ 記号の見かたを閉じる' : '？ 記号の見かた'}</button>${showLegend ? `<div class="lgbox">${inner}</div>` : ''}`;
 }
 function nextButtons() {
-  const label = reviewing ? (review.length ? '次の復習 →' : '復習を終える') : '次の問題 →';
+  const label = ryoQ() ? (ryoIdx < RYOMON.length - 1 ? '次の良問 →' : '良問集を終える') : reviewing ? (review.length ? '次の復習 →' : '復習を終える') : '次の問題 →';
   return `<div class="actions"><button class="btn sec" id="retry">解き直す</button><button class="btn" id="next">${label}</button></div>`;
 }
 
@@ -1176,6 +1232,8 @@ function bind() {
   const on = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
   on('prem', () => { showPremise = !showPremise; render(); });
   on('revStop', stopReview);
+  on('ryoStop', () => { window.scrollTo(0, 0); newPuzzle(); });
+  on('ryoList', showRyomon);
   document.querySelectorAll('[data-card]').forEach(el => el.onclick = () => { const s = el.dataset.card; showCard = showCard === s ? -1 : s; render(); });
   document.querySelectorAll('[data-cand]').forEach(el => el.onclick = () => { const s = 'c' + el.dataset.cand; showCard = showCard === s ? -1 : s; render(); });
   // 能力名（キーワード）をタップすると説明を出す（攻撃の選択は切り替えない）
@@ -1201,7 +1259,8 @@ function bind() {
   on('lineSec', () => { lineOpen = !lineOpen; render(); });
   on('next', () => {
     window.scrollTo(0, 0);
-    if (reviewing) { if (review.length) loadId(review[0].id); else { reviewing = false; toast('復習完了！'); newPuzzle(); } }
+    if (ryoQ()) ryoNext();
+    else if (reviewing) { if (review.length) loadId(review[0].id); else { reviewing = false; toast('復習完了！'); newPuzzle(); } }
     else newPuzzle();
   });
   on('retry', () => { answered = false; sel = new Set(); castSel = null; viewIdx = -1; viewCell = null; lineOpen = false; showLegend = false; render(); });
@@ -1214,7 +1273,11 @@ function submit() {
   if (!puzzle.scored) {
     puzzle.scored = true;
     const ok = you.grade === 'best' || you.grade === 'slow';   // ○（惜しい）も正解扱い
-    if (reviewing) {
+    const rq = ryoQ();
+    if (rq && rq.id === puzzle.id) {   // 良問集：成績・復習には入れず、解いた記録だけ残す
+      const d = ryoDone[puzzle.id] || { ok: false, n: 0 };
+      d.n++; d.ok = d.ok || ok; ryoDone[puzzle.id] = d; store.set('cd_ryomon', ryoDone);
+    } else if (reviewing) {
       const idx = review.findIndex(r => r.id === puzzle.id);
       if (idx >= 0) { const [it] = review.splice(idx, 1); if (!ok) review.push(it); }
       saveReview();
@@ -1309,12 +1372,13 @@ function showTutorial(i) {
 }
 document.getElementById('reset').onclick = () => { MODES.forEach(m => LEVELS.forEach(l => { stats[m][l] = emptyStats(); })); store.set('cd_stats3', stats); renderScore(); toast('成績をリセットしました（連続正解の自己ベストは残ります）'); };
 document.getElementById('revBtn').onclick = startReview;
+document.getElementById('ryoBtn').onclick = showRyomon;
 document.getElementById('statBtn').onclick = showStats;
 document.getElementById('recBtn').onclick = () => showRanking(false);
 document.getElementById('cardBtn').onclick = showCards;
 window.addEventListener('hashchange', () => {
   const h = (location.hash || '').slice(1);
-  if (h && (!puzzle || h !== puzzle.id)) loadId(h);
+  if (h && (!puzzle || h !== puzzle.id)) { ryoIdx = -1; loadId(h); }
 });
 
 window.__cd = { get puzzle() { return puzzle; }, encode, decode };
@@ -1323,7 +1387,11 @@ if (!HOSTED) ensureRanking();
 const h0 = (location.hash || '').slice(1);
 // 再読み込み：アドレスにIDを出さなくなったので、解いている途中の問題は保存した記録から再開する
 if (h0) loadId(h0);
-else if (curRec.id && !curRec.answered) loadId(curRec.id).then(ok => { if (!ok) newPuzzle(); });
+else if (curRec.id && !curRec.answered) {
+  // 良問集の途中なら、良問集として再開する
+  if (curRec.ryo >= 0 && RYOMON[curRec.ryo] && RYOMON[curRec.ryo].id === curRec.id) ryoIdx = curRec.ryo;
+  loadId(curRec.id, ryoIdx >= 0 ? false : undefined).then(ok => { if (!ok) newPuzzle(); });
+}
 else newPuzzle();
 if (!store.get('cd_tut', 0)) { if (NEWBIE) showTutorial(0); else store.set('cd_tut', 1); }
 })();

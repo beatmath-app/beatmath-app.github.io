@@ -14,12 +14,16 @@ for f in sorted(glob.glob('bank/*.jsonl')):
         bank[p['level']].append(p)
 bj=json.dumps(bank,ensure_ascii=False,separators=(',',':'))
 assert '</script' not in bj
+# 良問集（手で選んだ問題。{ "id": 問題ID, "title": 見出し, "note": 解いた後に出すひとこと }）
+ryo=[q for q in json.load(open('ryomon.json')) if q.get('id')] if os.path.exists('ryomon.json') else []
+rj=json.dumps(ryo,ensure_ascii=False,separators=(',',':'))
+assert '</script' not in rj.lower()
 t3=open('template3.html').read()
 base=t3[t3.index('<style>')+7:t3.index('</style>')]
 t=open('template4.html').read().replace('/*BASECSS*/',base); e1=open('engine.js').read(); e2=open('engine2.js').read()
 assert '</script' not in e1+e2
-full=t.replace('/*BANK*/',bj).replace('/*ENGINE1*/',e1).replace('/*ENGINE2*/',e2)
+full=t.replace('/*BANK*/',bj).replace('/*RYOMON*/',rj).replace('/*ENGINE1*/',e1).replace('/*ENGINE2*/',e2)
 open('index.html','w').write(full)
 head=open('hosted_head.html').read()
 open('hosted/index.html','w').write(full.replace('<!--HEAD_EXTRA-->',head,1))
-print({k:len(v) for k,v in bank.items()}, 'bank KB', len(bj.encode())//1024)
+print({k:len(v) for k,v in bank.items()}, 'bank KB', len(bj.encode())//1024, 'ryomon', len(ryo))
