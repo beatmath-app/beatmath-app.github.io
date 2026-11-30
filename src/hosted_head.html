@@ -19,6 +19,8 @@ window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 // アプリ本体は claude.ai 版と同じコードで、ここで保存先とログインのAPIを差し替えている。
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const MODES = ['basic', 'fdn', 'read'];
+const LIST_TTL = 3 * 60 * 1000;   // 一度読んだランキングを読み直さない時間
+let live = null;                  // 今のランキング（自分の書き込みを手元に反映するため）
 let cfg = null;
 try { cfg = (await import('./config.js')).default; } catch (e) { cfg = null; }
 if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
@@ -55,31 +57,52 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       if (name !== 'db') return null;
       return {
         collection: (path) => ({
-          // 各モード上位50件＋自分の記録だけを購読（読み取り回数を抑える）
+          // 読み取り回数を抑えるため、リアルタイム購読はしない。
+          // ・最初は自分の記録1件だけを読む（自己ベストの登録に必要な分だけ）
+          // ・各モードの上位50件は、ランキングでそのタブを開いたときに1回だけ読む（refresh(mode)）
+          //   一度読んだタブは LIST_TTL のあいだ読み直さない
+          // ・自分の書き込みは読み直さず、手元の記録に反映する
           onSnapshot: (next, error) => {
             const uid = uidNow();
-            const need = MODES.length + (uid ? 1 : 0);
-            const parts = {}, cache = {}, unsubs = [];
+            const parts = {}, at = {}, inflight = {};
             let dead = false;
             const emit = () => {
+              if (dead) return;
               const all = new Map();
-              Object.values(parts).forEach(m => m.forEach((d, id) => all.set(id, d)));
-              const fromCache = Object.keys(parts).length < need || Object.values(cache).some(Boolean);
-              next({ docs: [...all].map(([id, d]) => ({ id, exists: true, data: () => d, metadata: { fromCache, hasPendingWrites: false } })),
-                size: all.size, empty: !all.size, metadata: { fromCache, hasPendingWrites: false }, docChanges: () => [] });
+              MODES.forEach(m => parts[m] && parts[m].forEach((d, id) => all.set(id, d)));
+              if (parts.me) parts.me.forEach((d, id) => all.set(id, d));   // 自分の記録は最新のものを優先
+              const meta = { fromCache: false, hasPendingWrites: false };
+              next({ docs: [...all].map(([id, d]) => ({ id, exists: true, data: () => d, metadata: meta })),
+                size: all.size, empty: !all.size, metadata: meta, docChanges: () => [] });
             };
-            const fail = e => { if (dead) return; dead = true; unsubs.forEach(u => u()); error && error(toErr(e)); };
-            MODES.forEach(m => unsubs.push(fs.onSnapshot(
-              fs.query(fs.collection(db, path), fs.orderBy(m, 'desc'), fs.limit(50)),
-              s => { parts[m] = new Map(s.docs.map(d => [d.id, d.data()])); cache[m] = s.metadata.fromCache; emit(); }, fail)));
-            if (uid) unsubs.push(fs.onSnapshot(fs.doc(db, path, uid),
-              s => { parts.me = new Map(s.exists() ? [[s.id, s.data()]] : []); cache.me = s.metadata.fromCache; emit(); }, fail));
-            return () => { dead = true; unsubs.forEach(u => u()); };
+            const fail = e => { if (dead) return; error && error(toErr(e)); };
+            (uid ? fs.getDoc(fs.doc(db, path, uid)).then(s => { parts.me = new Map(s.exists() ? [[s.id, s.data()]] : []); })
+              : Promise.resolve()).then(emit, fail);
+            const unsub = () => { dead = true; if (live && live.path === path) live = null; };
+            // そのモードの上位50件を読む。読んだばかりなら何もしない（null を返す）
+            unsub.refresh = (m) => {
+              if (dead || !MODES.includes(m)) return null;
+              if (inflight[m]) return inflight[m];
+              if (at[m] && Date.now() - at[m] < LIST_TTL) return null;
+              return inflight[m] = fs.getDocs(fs.query(fs.collection(db, path), fs.orderBy(m, 'desc'), fs.limit(50)))
+                .then(s => { parts[m] = new Map(s.docs.map(d => [d.id, d.data()])); at[m] = Date.now(); emit(); }, fail)
+                .finally(() => { delete inflight[m]; });
+            };
+            live = { path, uid, parts, emit };
+            return unsub;
           },
           doc: (id) => ({
             // 書き込み時刻はサーバーが付ける（ルールで「前回からの経過時間」を確かめるため）
-            set: (data) => fs.setDoc(fs.doc(db, path, id), Object.assign({}, data, { ts: fs.serverTimestamp() })).catch(e => { throw toErr(e); }),
-            delete: () => fs.deleteDoc(fs.doc(db, path, id)).catch(e => { throw toErr(e); }),
+            set: async (data) => {
+              try { await fs.setDoc(fs.doc(db, path, id), Object.assign({}, data, { ts: fs.serverTimestamp() })); }
+              catch (e) { throw toErr(e); }
+              // 読み直さずに手元の記録を更新する
+              if (live && live.path === path && live.uid === id) { live.parts.me = new Map([[id, Object.assign({}, data)]]); live.emit(); }
+            },
+            delete: async () => {
+              try { await fs.deleteDoc(fs.doc(db, path, id)); } catch (e) { throw toErr(e); }
+              if (live && live.path === path) { Object.values(live.parts).forEach(m => m.delete(id)); live.emit(); }
+            },
           }),
         }),
       };
