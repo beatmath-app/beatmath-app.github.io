@@ -981,7 +981,16 @@ function showCardGet(got, streak) {
 }
 const titleBadge = n => { const t = titleOf(n); return t ? `<span class="tb ${t.r}">${t.name}</span>` : ''; };
 // ---------- ランキング（共有DB：ranking/<ユーザーID>） ----------
-const rk = { db: null, user: null, uid: null, rows: [], state: 'init', blocked: false, writing: false, dirty: false, names: {}, isOwner: false, tab: 'read', armed: null, open: false };
+const rk = { db: null, user: null, uid: null, rows: [], state: 'init', blocked: false, writing: false, dirty: false, names: {}, isOwner: false, tab: 'read', armed: null, open: false, listing: {}, listed: {} };
+// 公開版はランキングを購読せず、開いたタブの分だけ読む（rk.unsub.refresh。claude.ai版には無いので何もしない）
+function loadList(m) {
+  const f = rk.unsub && rk.unsub.refresh;
+  if (typeof f !== 'function') return;
+  const p = f(m);
+  if (!p) return;
+  rk.listing[m] = true; refreshRanking();
+  p.then(() => { rk.listed[m] = true; }, () => {}).then(() => { delete rk.listing[m]; refreshRanking(); });
+}
 const clampN = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 function sanitizeRow(id, d) {
   const r = { id, name: typeof d.name === 'string' ? d.name.slice(0, 16) : '' };
@@ -1072,6 +1081,7 @@ function rankListHtml() {
   const m = rk.tab;
   if (rk.state === 'init') return '<div class="rkst">読み込み中…</div>';
   if (rk.state === 'off') return HOSTED ? '<div class="rkst warn">ランキングに接続できません。通信状況を確認して、ページを再読み込みしてください。</div>' : `<div class="rkst warn">ランキングに接続できません。claude.aiにサインインした状態で、共有されたこのアプリを開くと表示されます。</div>`;
+  if (rk.listing[m] && !rk.listed[m]) return '<div class="rkst">読み込み中…</div>';
   const rows = rk.rows.filter(r => r[m] > 0).sort((a, b) => b[m] - a[m] || (a[m + 'At'] || '').localeCompare(b[m + 'At'] || '')).slice(0, 50);
   let h = rk.state === 'loading' ? '<div class="rkst">読み込み中…</div>' : rk.state === 'timeout' ? '<div class="rkst warn">ランキングをまだ読み込めていません（表示が古い可能性があります）</div>' : '';
   if (!rows.length) return h + '<div class="rkst">まだ記録がありません。最初の1人になろう！</div>';
@@ -1133,7 +1143,7 @@ function bindRanking() {
 }
 async function restartRanking() {
   if (rk.unsub) { try { rk.unsub(); } catch (e) {} rk.unsub = null; }
-  Object.assign(rk, { uid: null, rows: [], state: 'init', blocked: false, needLogin: false, pendingPush: false, writing: false, dirty: false, gname: '' });
+  Object.assign(rk, { uid: null, rows: [], state: 'init', blocked: false, needLogin: false, pendingPush: false, writing: false, dirty: false, gname: '', listing: {}, listed: {} });
   rkInit = null;
   await ensureRanking();
 }
@@ -1147,10 +1157,12 @@ function bindDel() {
 }
 function showRanking(keep) {
   rk.open = true;
-  if (!keep) { rk.tab = mode; ensureRanking().then(pushMine); }
+  if (!keep) rk.tab = mode;
   document.getElementById('sheet').innerHTML = rankingHtml();
   document.getElementById('modal').classList.add('show');
   bindRanking();
+  if (!keep) ensureRanking().then(() => { loadList(rk.tab); pushMine(); });
+  else loadList(rk.tab);
 }
 function refreshRanking() {
   if (!rk.open) return;
