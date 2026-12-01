@@ -1307,6 +1307,7 @@ const myBest = m => Math.max(bestRec[m].best, (myRow() || {})[m] || 0);
 // 以降は1回に RK_LIMIT.step 問まで、伸ばした1問につき RK_LIMIT.sec 秒あけて登録する。
 // 届かない分は時間をおいて自動で送り直す。
 const RK_LIMIT = { create: 30, step: 10, sec: 5 };
+const RK_TOP = 20;   // ランキングに出す人数（各モード。公開版 src/hosted_head.html の LIST_TOP と合わせる）
 let rkRetry = null, rkDenied = 0, rkLastWrite = 0;   // rkLastWrite：このページで最後に登録できた時刻
 function pushLater(sec) {
   if (rkRetry) clearTimeout(rkRetry);
@@ -1352,7 +1353,7 @@ function rankListHtml() {
   if (rk.state === 'init') return '<div class="rkst">読み込み中…</div>';
   if (rk.state === 'off') return HOSTED ? '<div class="rkst warn">ランキングに接続できません。通信状況を確認して、ページを再読み込みしてください。</div>' : `<div class="rkst warn">ランキングに接続できません。claude.aiにサインインした状態で、共有されたこのアプリを開くと表示されます。</div>`;
   if (rk.listing[m] && !rk.listed[m]) return '<div class="rkst">読み込み中…</div>';
-  const rows = rk.rows.filter(r => r[m] > 0).sort((a, b) => b[m] - a[m] || (a[m + 'At'] || '').localeCompare(b[m + 'At'] || '')).slice(0, 50);
+  const rows = rk.rows.filter(r => r[m] > 0).sort((a, b) => b[m] - a[m] || (a[m + 'At'] || '').localeCompare(b[m + 'At'] || '')).slice(0, RK_TOP);
   let h = rk.state === 'loading' ? '<div class="rkst">読み込み中…</div>' : rk.state === 'timeout' ? '<div class="rkst warn">ランキングをまだ読み込めていません（表示が古い可能性があります）</div>' : '';
   if (!rows.length) return h + '<div class="rkst">まだ記録がありません。最初の1人になろう！</div>';
   let rank = 0, prev = null;
