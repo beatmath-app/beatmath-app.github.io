@@ -7,4 +7,7 @@ export default {
   storageBucket: "combat-drill.firebasestorage.app",
   messagingSenderId: "862725392906",
   appId: "1:862725392906:web:6338d3ed88d9ba91ed2df3",
+  // 使用状況（Google Analytics）の測定ID。Firebaseコンソールで Analytics を有効にすると「マイアプリ」の firebaseConfig に出る "G-..." を入れる
+  // 空のままなら Analytics は読み込まない
+  measurementId: "",
 };

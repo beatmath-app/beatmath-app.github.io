@@ -31,6 +31,14 @@
 - 記録の急な書き換えを防ぐため、初回登録は各モード30問まで、以降は1回に10問まで・伸ばした1問につき5秒あけないと登録できません（`firestore.rules` とアプリの `RK_LIMIT`）。届かない分はアプリが時間をおいて自動で送り直します。
 - 不適切な名前や記録は、Firebaseコンソール →「Firestore Database」→ `ranking` から該当ドキュメントを削除してください。
 
+## 使用状況（Google Analytics）
+
+- `config.js` の `measurementId`（`G-` で始まるID）を入れると、公開版で Google Analytics for Firebase が動きます（空なら読み込まない）。料金はかからず、Firestore の読み書きも増えません。
+- 自動で取れるもの：訪問者数・ページビュー・初回訪問・利用時間・国や端末など。
+- アプリが送るイベント：`answer`（最初に答えたとき1回）。パラメータは `mode`（basic/fdn/read）、`level`（easy/normal/hard）、`result`（best/slow/open/loss）、`correct`（1/0）、`kind`（new＝新しい問題／retry／review＝復習／ryomon＝良問集）。問題IDやプレイヤーの情報は送りません。
+- 見る場所：Firebaseコンソール →「Analytics」（ダッシュボード・イベント）。パラメータごとの内訳を出すには、Google Analytics の「管理」→「カスタム定義」で `mode` などをカスタムディメンションに登録します（登録した日以降の分から集計）。
+- Analytics が有効なときは、画面下に Google Analytics を使っている旨を表示します。
+
 ## シリアルNo.の管理
 
 - 「殴り算の神」（1000問連続）には、到達した順の番号が付きます。番号は Firestore の `serials/t1000/holders/<ユーザーID>`（`no`）にあり、発行済みの数は `serials/t1000` の `n` です。
