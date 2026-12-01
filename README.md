@@ -40,7 +40,7 @@
 - `src/ryomon.json` は、Firestore を使えないとき（claude.ai 版など）に出す予備です。
 - 推薦は Firestore の `recos/<問題ID>/votes/<ユーザーID>` に1人1問1票で入ります（Googleログインが必要）。推薦タブは管理者だけに出ます（推薦の多い順・開く・追加）。
 - **管理者の登録**（最初に1回）：Firebaseコンソール →「Authentication」→「ユーザー」で自分の「ユーザーUID」をコピー →「Firestore Database」でコレクション `admins` を作り、ドキュメントIDにそのUIDを入れて保存（フィールドは何でもよい。例：`name` = `kafka`）。そのあとアプリで一度「ランキング」を開いてから良問集を開くと、推薦タブと ✏️ が出ます（以後その端末では覚えている）。
-- 良問集に入れなかった推薦は、推薦タブの「削除」（1問ずつ）か「良問集に入れなかった推薦をすべて削除」で消せます（どちらも2回押し）。
+- 推薦タブには良問集に入っていない問題だけが出ます（良問集から外すとまた出る）。「削除」（1問ずつ）か「ここにある推薦をすべて削除」で消せます（どちらも2回押し）。
 
 ---
 殴り算™ (BeatMath™) is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.

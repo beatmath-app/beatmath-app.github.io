@@ -2880,20 +2880,21 @@ function showReco(reload) {
       .then(() => { recoBusy = false; if (document.querySelector('.recosheet')) showReco(); });
   }
   const inRyo = id => RYOMON.some(q => q.id === id);
-  const rows = (recoRows || []).slice().sort((a, b) => b.n - a.n || b.last - a.last);
-  const rest = rows.filter(r => !inRyo(r.id));   // 良問集に入れなかった推薦
+  // 良問集に入っている問題は出さない（票は残すので、良問集から外すとまた出てくる）
+  const rows = (recoRows || []).filter(r => !inRyo(r.id)).sort((a, b) => b.n - a.n || b.last - a.last);
+  const rest = rows;
   const day = ms => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const row = (r, i) => {
     const sp = decode(r.id);
-    return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : '読めないID'}${inRyo(r.id) ? '<span class="tag">収録済み</span>' : ''}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
-      + `${sp ? `<button data-rco="${i}">開く</button>` : ''}${sp && !inRyo(r.id) ? `<button data-rca="${i}">追加</button>` : ''}`
-      + `${!inRyo(r.id) ? `<button class="del" data-rcd="${i}">${recoArmed === r.id ? '消す？' : '削除'}</button>` : ''}</div>`;
+    return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : '読めないID'}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
+      + `${sp ? `<button data-rco="${i}">開く</button><button data-rca="${i}">追加</button>` : ''}`
+      + `<button class="del" data-rcd="${i}">${recoArmed === r.id ? '消す？' : '削除'}</button></div>`;
   };
   openSheet(`<div class="ryosheet recosheet"><h2>💎 良問集</h2>${ryoTabs()}
-    <div class="hint">プレイヤーが推薦した問題（推薦の多い順）。「開く」で盤面を確かめ、「追加」で良問集に入れます</div>
+    <div class="hint">プレイヤーが推薦した問題（推薦の多い順・良問集に入っている問題は除く）。「開く」で盤面を確かめ、「追加」で良問集に入れます</div>
     ${recoBusy && !recoRows ? '<div class="hint" style="text-align:center;margin:18px 0">読み込み中…</div>'
       : rows.length ? `<div class="rclist">${rows.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ推薦はありません</div>'}
-    ${rest.length ? `<button class="rcbulk" id="rcBulk">${recoArmed === '*' ? `もう一度押すと${rest.length}問の推薦を削除します` : `🗑 良問集に入れなかった推薦をすべて削除（${rest.length}問）`}</button>` : ''}
+    ${rest.length ? `<button class="rcbulk" id="rcBulk">${recoArmed === '*' ? `もう一度押すと${rest.length}問の推薦を削除します` : `🗑 ここにある推薦をすべて削除（${rest.length}問）`}</button>` : ''}
     <div class="btnrow"><button class="btn sec" id="ryoX">閉じる</button><button class="btn sec" id="rcR">${recoBusy ? '読み込み中…' : '読み直す'}</button></div></div>`);
   document.getElementById('ryoX').onclick = closeSheet;
   document.getElementById('rcR').onclick = () => { if (!recoBusy) showReco(true); };
