@@ -48,4 +48,19 @@ const R = (board, life, hand, lands, hc, tapped = 0) => E.rootOptions(board, lif
 { U.setHandCreatures({ me: [], op: [] }, []);
   const st = E.initialState({ me: [{ p: 5, t: 5, ind: true }], op: [] }, [20, 20], [[], []], [0, 0], 0); const ev = [];
   U.resolveSpell(st, { c: 'DOWNFALL', by: 1, tg: [[0, 0]] }, ev); ok(st.cr[0][0].alive, '破壊不能（固定）：英雄の破滅で死なない'); }
+// --- 先制ダメージ・ステップの後の状況起因処理（そこで0以下なら通常ダメージの前に決着） ---
+{ U.setHandCreatures({ me: [], op: [] }, []);
+  const mk = fs => { const s = E.initialState({ me: [{ p: 3, t: 3, fs }, { p: 2, t: 2 }], op: [{ p: 2, t: 2, ll: true }] }, [20, 3], [[], []], [0, 0], 0);
+    s.atk = 3; s.blk = [1]; s.phase = 'dmg'; return s; };
+  const r = U.combatDamage(mk(true))[0].s;
+  ok(r.life[1] <= 0 && r.cr[1][0].alive && r.cr[0][1].alive, '先制3点で相手ライフ3が0：通常ダメージ（絆魂の回復・相打ち）の前に決着');
+  const r2 = U.combatDamage(mk(false))[0].s;
+  ok(r2.life[1] === 2, '先制なしなら3点と絆魂2点は同時なので残りライフ2'); }
+{ const board = { me: [{ p: 3, t: 3, fs: true, fly: true }, { p: 2, t: 2 }], op: [{ p: 2, t: 2, ll: true }] };
+  const st = { a: [3, 1], life: [20, 3], turn: 0, tapped: 0 };
+  // 飛行先制3点だけの攻撃（このターンの勝ち）と、2/2も加えた攻撃（絆魂でブロックされても先制で決着）が同じ評価になる
+  const same = os => { const v = k => os.find(o => o.attackers.join() === k).value; return v('0') >= 900 && v('0,1') === v('0'); };
+  ok(same(U.makeVanilla(board, 6).rootOptions(st)), '基本エンジン（埋め込み）：飛行先制3点＋2/2の攻撃は、絆魂ブロックされてもこのターンに勝ち');
+  ok(same(require('../engine.js').makeSolver(board, 6).rootOptions(st)), '基本エンジン（engine.js）：同上');
+  ok(same(E.rootOptions(board, [20, 3], [[], []], [0, 0], 0, 6, 99, []).opts), 'インスタント用エンジン：同上'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
