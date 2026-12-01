@@ -101,6 +101,19 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
         });
       } catch (e) { throw toErr(e); }
     },
+    // 管理者が推薦（票）を消す。paths は list() で読んだ票の場所（読み直さずに消す）
+    async removeVotes(paths) {
+      const b = await start();
+      const ok = paths.filter(p => /^recos\/[^/]+\/votes\/[^/]+$/.test(p));
+      try {
+        for (let i = 0; i < ok.length; i += 400) {
+          const wb = b.fs.writeBatch(b.db);
+          ok.slice(i, i + 400).forEach(p => wb.delete(b.fs.doc(b.db, p)));
+          await wb.commit();
+        }
+      } catch (e) { throw toErr(e); }
+      return ok.length;
+    },
     async list() {
       const b = await start();
       const s = await b.fs.getDocs(b.fs.query(b.fs.collectionGroup(b.db, 'votes'), b.fs.limit(3000)));
@@ -108,8 +121,8 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       s.docs.forEach(d => {
         const pid = d.ref.parent.parent && d.ref.parent.parent.id; if (!pid) return;
         const t = d.data().ts, ms = t && t.toMillis ? t.toMillis() : 0;
-        const r = m.get(pid) || { id: pid, n: 0, last: 0 };
-        r.n++; r.last = Math.max(r.last, ms); m.set(pid, r);
+        const r = m.get(pid) || { id: pid, n: 0, last: 0, paths: [] };
+        r.n++; r.last = Math.max(r.last, ms); r.paths.push(d.ref.path); m.set(pid, r);
       });
       return [...m.values()];
     },
@@ -394,6 +407,8 @@ textarea.rfin{resize:vertical;min-height:90px}
 .rfmove{display:flex;gap:8px;margin-top:12px}
 .rfmove button{flex:1;padding:8px 0;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:700}
 .rfmove button:disabled{opacity:.35}
+.rcrow button.del{color:var(--bad);border-color:rgba(255,90,110,.45)}
+.rcbulk{display:block;width:100%;margin-top:8px;padding:9px 0;border-radius:12px;border:1px solid var(--bad);background:none;color:var(--bad);font:inherit;font-size:13px;font-weight:800}
 .rfdel{display:block;width:100%;margin-top:12px;padding:9px 0;border-radius:12px;border:1px solid var(--bad);background:none;color:var(--bad);font:inherit;font-size:13px;font-weight:800}
 .linkbar{background:var(--panel2);border:1px dashed var(--line);border-radius:12px;padding:7px 12px;margin-bottom:10px;font-size:12px;color:var(--sub)}
 .pname{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:12px;color:var(--sub);font-weight:700}
@@ -2866,16 +2881,19 @@ function showReco(reload) {
   }
   const inRyo = id => RYOMON.some(q => q.id === id);
   const rows = (recoRows || []).slice().sort((a, b) => b.n - a.n || b.last - a.last);
+  const rest = rows.filter(r => !inRyo(r.id));   // 良問集に入れなかった推薦
   const day = ms => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const row = (r, i) => {
     const sp = decode(r.id);
     return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : '読めないID'}${inRyo(r.id) ? '<span class="tag">収録済み</span>' : ''}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
-      + `${sp ? `<button data-rco="${i}">開く</button>` : ''}${sp && !inRyo(r.id) ? `<button data-rca="${i}">追加</button>` : ''}</div>`;
+      + `${sp ? `<button data-rco="${i}">開く</button>` : ''}${sp && !inRyo(r.id) ? `<button data-rca="${i}">追加</button>` : ''}`
+      + `${!inRyo(r.id) ? `<button class="del" data-rcd="${i}">${recoArmed === r.id ? '消す？' : '削除'}</button>` : ''}</div>`;
   };
   openSheet(`<div class="ryosheet recosheet"><h2>💎 良問集</h2>${ryoTabs()}
     <div class="hint">プレイヤーが推薦した問題（推薦の多い順）。「開く」で盤面を確かめ、「追加」で良問集に入れます</div>
     ${recoBusy && !recoRows ? '<div class="hint" style="text-align:center;margin:18px 0">読み込み中…</div>'
       : rows.length ? `<div class="rclist">${rows.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ推薦はありません</div>'}
+    ${rest.length ? `<button class="rcbulk" id="rcBulk">${recoArmed === '*' ? `もう一度押すと${rest.length}問の推薦を削除します` : `🗑 良問集に入れなかった推薦をすべて削除（${rest.length}問）`}</button>` : ''}
     <div class="btnrow"><button class="btn sec" id="ryoX">閉じる</button><button class="btn sec" id="rcR">${recoBusy ? '読み込み中…' : '読み直す'}</button></div></div>`);
   document.getElementById('ryoX').onclick = closeSheet;
   document.getElementById('rcR').onclick = () => { if (!recoBusy) showReco(true); };
@@ -2885,6 +2903,31 @@ function showReco(reload) {
     closeSheet(); window.scrollTo(0, 0); reviewing = false; ryoIdx = -1; loadId(id, false);
   });
   document.querySelectorAll('[data-rca]').forEach(b => b.onclick = () => showRyoForm(rows[+b.dataset.rca].id, 'reco'));
+  // 削除は2回押し（1回目で「消す？」に変わる）
+  document.querySelectorAll('[data-rcd]').forEach(b => b.onclick = () => {
+    const r = rows[+b.dataset.rcd];
+    if (recoArmed !== r.id) { recoArmed = r.id; showReco(); return; }
+    deleteRecos([r]);
+  });
+  const bulk = document.getElementById('rcBulk');
+  if (bulk) bulk.onclick = () => { if (recoArmed !== '*') { recoArmed = '*'; showReco(); return; } deleteRecos(rest); };
+}
+
+let recoArmed = null;   // 削除の確認待ち（問題ID／'*' はまとめて削除）
+async function deleteRecos(list) {
+  const R = RECO(); recoArmed = null;
+  if (!R || !R.removeVotes || recoBusy || !list.length) { showReco(); return; }
+  recoBusy = true; showReco();
+  try {
+    await R.removeVotes([].concat(...list.map(r => r.paths || [])));
+    const gone = new Set(list.map(r => r.id));
+    recoRows = (recoRows || []).filter(r => !gone.has(r.id));
+    toast(`${list.length}問の推薦を削除しました`);
+  } catch (e) {
+    toast(e && e.code === 'permission-denied' ? '削除できませんでした（ルールを公開し直したか確かめてください）' : '削除できませんでした。時間をおいてお試しください', 3000);
+  }
+  recoBusy = false;
+  if (document.querySelector('.recosheet')) showReco();
 }
 
 // ---------- 良問集の追加・編集（管理者だけ。Firestore の ryomon/list を書き換える） ----------

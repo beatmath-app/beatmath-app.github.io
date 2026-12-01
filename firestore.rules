@@ -55,11 +55,11 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
-    // 良問への推薦：recos/<問題ID>/votes/<ユーザーID>。Googleでログインした本人が1問1票だけ入れる／取り消せる
+    // 良問への推薦：recos/<問題ID>/votes/<ユーザーID>。Googleでログインした本人が1問1票だけ入れる／取り消せる（管理者は消せる）
     match /recos/{pid}/votes/{uid} {
       allow create: if isGoogleUser(uid) && pid.matches('^q3-[A-Za-z0-9_-]{4,160}$')
         && request.resource.data.keys().hasOnly(['ts']) && request.resource.data.ts == request.time;
-      allow delete: if isGoogleUser(uid);
+      allow delete: if isGoogleUser(uid) || isAdmin();   // 管理者は、良問集に入れなかった推薦を消せる
       allow update: if false;
     }
     // 良問集の中身：ryomon/list の items（{ id, title, note } の並び）。誰でも読める／書き換えは管理者だけ

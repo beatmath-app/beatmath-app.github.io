@@ -97,6 +97,19 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
         });
       } catch (e) { throw toErr(e); }
     },
+    // 管理者が推薦（票）を消す。paths は list() で読んだ票の場所（読み直さずに消す）
+    async removeVotes(paths) {
+      const b = await start();
+      const ok = paths.filter(p => /^recos\/[^/]+\/votes\/[^/]+$/.test(p));
+      try {
+        for (let i = 0; i < ok.length; i += 400) {
+          const wb = b.fs.writeBatch(b.db);
+          ok.slice(i, i + 400).forEach(p => wb.delete(b.fs.doc(b.db, p)));
+          await wb.commit();
+        }
+      } catch (e) { throw toErr(e); }
+      return ok.length;
+    },
     async list() {
       const b = await start();
       const s = await b.fs.getDocs(b.fs.query(b.fs.collectionGroup(b.db, 'votes'), b.fs.limit(3000)));
@@ -104,8 +117,8 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       s.docs.forEach(d => {
         const pid = d.ref.parent.parent && d.ref.parent.parent.id; if (!pid) return;
         const t = d.data().ts, ms = t && t.toMillis ? t.toMillis() : 0;
-        const r = m.get(pid) || { id: pid, n: 0, last: 0 };
-        r.n++; r.last = Math.max(r.last, ms); m.set(pid, r);
+        const r = m.get(pid) || { id: pid, n: 0, last: 0, paths: [] };
+        r.n++; r.last = Math.max(r.last, ms); r.paths.push(d.ref.path); m.set(pid, r);
       });
       return [...m.values()];
     },
