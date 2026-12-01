@@ -295,6 +295,7 @@ function v1ToEvents(steps){
   const evs=[]; let first=true;
   for(const x of steps){
     if(!first) evs.push({t:'turn',act:x.side}); first=false;
+    if(x.rep){ evs.push({t:'loop',rep:true}); return evs; }   // 同じ局面のくり返し
     const mask=x.attackers.reduce((m,i)=>m|1<<i,0);
     evs.push({t:'atk',side:x.side,mask});
     if(mask){
@@ -1034,7 +1035,8 @@ function lineHtml(line, outcome) {
         // 残りの手番がすべて「攻撃なし」：にらみ合いで終わったときだけ「膠着」。読みの上限で打ち切ったときは、その旨を出す
         flushIdle();
         const horizon = line.some(e => e.t === 'horizon') && !line.some(e => e.t === 'loop');
-        html += `${note ? `<div class="idle">${note}</div>` : ''}<div class="end open">${horizon ? `→ ここで読みの上限（${puzzle.maxPly / 2}往復）。決着つかずとして、その時点の盤面の評価で比較` : '以降はお互いに動けず、膠着します'}</div>`;
+        const rep = line.some(e => e.t === 'loop' && e.rep);
+        html += `${note ? `<div class="idle">${note}</div>` : ''}<div class="end open">${horizon ? `→ ここで読みの上限（${puzzle.maxPly / 2}往復）。決着つかずとして、その時点の盤面の評価で比較` : rep ? '→ 同じ局面のくり返し（にらみ合い）になり、決着つかず（盤面の評価で比較）' : '以降はお互いに動けず、膠着します'}</div>`;
         return html;
       }
       if (!idleRun) idleFirst = b;

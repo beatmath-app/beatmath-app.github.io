@@ -134,6 +134,10 @@ function makeSolver(board, maxPly, deadline = 0) {
   const memoX = new Map();   // 限界にも手順にも依存しない値（手数なしのキー、勝敗は相対手数で保存）
   let capHit = false;       // 読みの深さの限界に当たったか
   let nodes = 0;
+  // 同じ局面のくり返し：読んでいる手順の中の、各手番の開始局面（キー → その手数）。同じ局面がまた出たら、攻撃の有無に関係なく
+  // 決着つかず（同じ局面では同じ判断をする前提なので、ずっとくり返す）。くり返しの間は生死もライフも変わらないので、
+  // 決着つかずの値（盤面の評価）は、くり返さずに読み進めた場合と同じ。読んだ結果はふつうに記録して使い回す
+  const path = new Map();
   const skey = st => st.a[0] + ',' + st.a[1] + ',' + st.life[0] + ',' + st.life[1] + ',' + st.turn + ',' + st.tapped;
   const toRel = (v, p) => v >= 900 ? v + p : v <= -900 ? v - p : v;
   const fromRel = (v, p) => v >= 900 ? v - p : v <= -900 ? v + p : v;
@@ -260,7 +264,13 @@ function makeSolver(board, maxPly, deadline = 0) {
   function value(st, ply, alpha = -Infinity, beta = Infinity) {
     if (st.life[1] <= 0) return WIN - ply + endBonus1(st, true);
     if (st.life[0] <= 0) return -WIN + ply + endBonus1(st, false);
+    const sk = skey(st);
+    if (path.has(sk)) return heuristic(st);   // 同じ局面のくり返し → 決着つかず
     if (ply >= maxPly) { capHit = true; return heuristic(st); }
+    path.set(sk, ply);
+    try { return valueIn(st, ply, alpha, beta); } finally { path.delete(sk); }
+  }
+  function valueIn(st, ply, alpha, beta) {
     const maxer = st.turn === 0;
     let best = st.pp ? heuristic(st) : attackValue(st, ply, [], alpha, beta);
     let a = alpha, b = beta;
@@ -329,19 +339,27 @@ function makeSolver(board, maxPly, deadline = 0) {
   }
 
   // 読み筋（解説用）。深く読むと時間がかかることがあるので budgetMs で打ち切り、最後の手に cut を付ける
-  function line(st, ply, attackers, limit = 12, budgetMs = 2000) {
+  // seeds: [[局面キー, 手数]] この局面より前の手番の開始局面（くり返しの判定用。インスタント用エンジンから引き継ぐとき）
+  function line(st, ply, attackers, limit = 12, budgetMs = 2000, seeds = []) {
     const saved = deadline;
     deadline = Date.now() + budgetMs;
     const steps = [];
+    path.clear(); for (const [k, p] of seeds) path.set(k, p);
     try { lineInner(st, ply, attackers, limit, steps); }
     catch (e) { if (e !== ABORT) throw e; if (steps.length) steps[steps.length - 1].cut = true; capHit = false; }
-    finally { deadline = saved; }
+    finally { deadline = saved; path.clear(); }
     return steps;
   }
   function lineInner(st, ply, attackers, limit, steps) {
     let cur = st, p = ply, atk = attackers;
     while (steps.length < limit) {
-      if (cur.life[0] <= 0 || cur.life[1] <= 0 || p >= maxPly) break;
+      if (cur.life[0] <= 0 || cur.life[1] <= 0) break;
+      if (path.has(skey(cur))) {   // 同じ局面のくり返し → 決着つかず
+        steps.push({ side: cur.turn, attackers: [], blocks: [], dmg: 0, deadAtt: 0, deadDef: 0, gainAbs: [0, 0], life: cur.life.slice(), value: heuristic(cur), loop: true, rep: true });
+        break;
+      }
+      if (p >= maxPly) break;
+      path.set(skey(cur), p);
       if (!atk) {
         const maxer = cur.turn === 0;
         let best = maxer ? -Infinity : Infinity, bestA = [];
@@ -375,7 +393,9 @@ function makeSolver(board, maxPly, deadline = 0) {
   }
 
   function rootOptions(st) {
-    return attackSubsets(st).map(a => ({ attackers: a, value: attackValue(st, 0, a) }));
+    path.clear(); path.set(skey(st), 0);   // 最初の局面に戻るのもくり返し（最初の「攻撃しない」も同じ判断として数える）
+    try { return attackSubsets(st).map(a => ({ attackers: a, value: attackValue(st, 0, a) })); }
+    finally { path.clear(); }
   }
 
   // 読みの深さを変える（手数に依存しない memoX はそのまま使い回す）
@@ -384,7 +404,13 @@ function makeSolver(board, maxPly, deadline = 0) {
     capHit = false;
   }
   // 外から1局面だけ評価：値と、深さの限界に当たったか
-  function top(st, ply) { capHit = false; const v = value(st, ply); return { v, capped: capHit }; }
+  // seeds: line と同じ
+  function top(st, ply, seeds = []) {
+    capHit = false;
+    path.clear(); for (const [k, p] of seeds) path.set(k, p);
+    try { const v = value(st, ply); return { v, capped: capHit }; }
+    finally { path.clear(); }
+  }
   return { value, top, attackValue, rootOptions, line, setDepth, setDeadline: d => { deadline = d; }, capped: () => capHit, stats: () => ({ nodes, memo: memo.size, memoX: memoX.size }) };
 }
 
