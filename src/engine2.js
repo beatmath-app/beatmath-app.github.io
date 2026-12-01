@@ -1280,7 +1280,7 @@ function solveFdn(spec, tp, lazy = false) {
 // 先打ちの後、候補ごとの攻撃（キー）を決める：相手の対応が同じ候補どうしは区別できないので、その中で勝率が最大の攻撃
 function pickAfterPre(rs) {
   const sig = rs.map(r => JSON.stringify(r.ev));
-  return rs.map((r, si) => {
+  const pick = rs.map((r, si) => {
     const grp = rs.map((_, j) => j).filter(j => sig[j] === sig[si]);
     let best = null, bs = -Infinity, bv = -Infinity;
     for (const o of rs[grp[0]].opts) {
@@ -1291,6 +1291,15 @@ function pickAfterPre(rs) {
     }
     return best;
   });
+  // 相手の対応によって最善の攻撃が変わるか：どの対応でも勝率が最大になる攻撃が1つもなければ「変わる」
+  const groups = [...new Set(sig)].map(g => sig.map((x, j) => x === g ? j : -1).filter(j => j >= 0));
+  const bestKeys = groups.map(grp => {
+    const sc = rs[grp[0]].opts.map(o => { const k = o.attackers.join(); return [k, grp.reduce((t, j) => t + scoreOf(rs[j].opts.find(x => x.attackers.join() === k).c), 0)]; });
+    const m = Math.max(...sc.map(x => x[1]));
+    return new Set(sc.filter(x => x[1] === m).map(x => x[0]));
+  });
+  const varies = !bestKeys[0] ? false : [...bestKeys[0]].every(k => bestKeys.some(b => !b.has(k)));
+  return { pick, varies };
 }
 function solveRead(spec, tp, lazy = false) {
   vanillaCache.clear();
@@ -1318,7 +1327,8 @@ function solveRead(spec, tp, lazy = false) {
   const preRs = new Map();
   if (!tp) for (const o of options) if (o.pre) {
     const rs = scen.map(h => afterPre(board, life, [hand[0], h ? [h] : []], lands, tapped, hc, o.pre, depth));
-    const pick = pickAfterPre(rs);
+    const { pick, varies } = pickAfterPre(rs);
+    o.varies = varies;
     o.cells = rs.map((r, si) => { const a = r.opts.find(x => x.attackers.join() === pick[si]); return { c: a.c, score: scoreOf(a.c) }; });
     o.ev = Math.round(o.cells.reduce((t, c, i) => t + c.score * probs[i] / 100, 0) * 1000) / 1000;
     preRs.set(optKey(o), { rs, pick });
@@ -1497,7 +1507,8 @@ function readOK(p, scen) {
   // 候補ごとに「結果が最善の手」が割れていること（全候補で最善になる手がない）
   const bestSets = scen.map((_, i) => { const m = Math.max(...options.map(o => o.cells[i].score)); return new Set(options.filter(o => o.cells[i].score === m).map(optKey)); });
   // 先打ちは、相手の対応を見た後の攻撃（2段目）で読みが要るので、どの候補でも最善でもよい
-  if (options.some(o => !o.pre && bestSets.every(s => s.has(optKey(o))))) return false;
+  // ただし、どの候補でも最善の先打ちは、相手の対応によって2段目の最善の攻撃が変わるときだけ（変わらなければ読みが要らない）
+  if (options.some(o => bestSets.every(s => s.has(optKey(o))) && (!o.pre || o.varies === false))) return false;
   return options.filter(o => o.grade === 'best').length / options.length <= 0.5;
 }
 function generateRead(levelName, budgetMs = 30000, lazy = false) {
