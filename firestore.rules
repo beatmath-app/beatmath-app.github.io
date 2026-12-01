@@ -62,6 +62,15 @@ service cloud.firestore {
       allow delete: if isGoogleUser(uid);
       allow update: if false;
     }
+    // 良問集の中身：ryomon/list の items（{ id, title, note } の並び）。誰でも読める／書き換えは管理者だけ
+    match /ryomon/{doc} {
+      allow read: if true;
+      allow create, update: if isAdmin() && doc == 'list'
+        && request.resource.data.keys().hasOnly(['items', 'ts'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 500
+        && request.resource.data.ts == request.time;
+      allow delete: if false;
+    }
     // 推薦の一覧（全問題の票をまとめて読む）は管理者だけ
     match /{path=**}/votes/{uid} {
       allow read: if isAdmin();

@@ -82,6 +82,25 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       if (!boot && !known) return Promise.resolve(false);
       return start().then(b => adminOk || (adminP && Date.now() - adminAt < 5000 ? adminP : recheckAdmin(b)));
     },
+    // 良問集の中身（ryomon/list の items）。まだ無ければ null
+    async getList() {
+      const b = await start();
+      try { const s = await b.fs.getDoc(b.fs.doc(b.db, 'ryomon', 'list')); return s.exists() ? (s.data().items || []) : null; }
+      catch (e) { throw toErr(e); }
+    },
+    // 管理者が良問集を書き換える。最新の中身を読んでから fn で作り直す（トランザクション）
+    async editList(fn) {
+      const b = await start();
+      const ref = b.fs.doc(b.db, 'ryomon', 'list');
+      try {
+        return await b.fs.runTransaction(b.db, async t => {
+          const s = await t.get(ref);
+          const items = fn(s.exists() ? (s.data().items || []) : []);
+          t.set(ref, { items, ts: b.fs.serverTimestamp() });
+          return items;
+        });
+      } catch (e) { throw toErr(e); }
+    },
     async list() {
       const b = await start();
       const s = await b.fs.getDocs(b.fs.query(b.fs.collectionGroup(b.db, 'votes'), b.fs.limit(3000)));
@@ -366,6 +385,16 @@ h1 span{color:var(--gold)}
 .rcrow .tt small{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rcrow .tag{display:inline-block;font-size:10px;padding:0 6px;border-radius:99px;background:var(--gold);color:#222;margin-left:4px;vertical-align:1px}
 .rcrow button{flex:none;padding:6px 9px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:12px;font-weight:700}
+.ryolist .ryorow{display:flex;gap:6px}
+.ryolist .ryorow>button:first-child{flex:1;min-width:0}
+.ryolist .ryorow .ed{flex:none;width:44px;justify-content:center;padding:0;font-size:15px}
+.rfl{display:block;font-size:12px;font-weight:800;color:var(--sub);margin:12px 0 4px}
+.rfin{display:block;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-size:14px;line-height:1.6}
+textarea.rfin{resize:vertical;min-height:90px}
+.rfmove{display:flex;gap:8px;margin-top:12px}
+.rfmove button{flex:1;padding:8px 0;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:700}
+.rfmove button:disabled{opacity:.35}
+.rfdel{display:block;width:100%;margin-top:12px;padding:9px 0;border-radius:12px;border:1px solid var(--bad);background:none;color:var(--bad);font:inherit;font-size:13px;font-weight:800}
 .linkbar{background:var(--panel2);border:1px dashed var(--line);border-radius:12px;padding:7px 12px;margin-bottom:10px;font-size:12px;color:var(--sub)}
 .pname{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:12px;color:var(--sub);font-weight:700}
 .pname input{flex:1;min-width:0;background:#0e1018;border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:8px 10px}
@@ -2551,13 +2580,20 @@ let stats = store.get('cd_stats3', {});
 MODES.forEach(m => { stats[m] = stats[m] || {}; LEVELS.forEach(l => { stats[m][l] = stats[m][l] || emptyStats(); }); });
 let review = store.get('cd_review', []);
 // 良問集：手で選んだ問題（src/ryomon.json の { id: 問題ID, title: 見出し, note: 解いた後に出すひとこと }）を順番に解く。成績・連続記録の対象外
-let RYOMON = []; try { RYOMON = JSON.parse(document.getElementById('ryomon').textContent).filter(q => q && q.id); } catch (e) { RYOMON = []; }
+// 中身は公開版では Firestore の ryomon/list（管理者がアプリ上で追加・編集）。読めるまでは前回読んだ分か、同梱の src/ryomon.json を使う
+const cleanRyo = a => (Array.isArray(a) ? a : []).filter(q => q && typeof q.id === 'string' && /^q3-[A-Za-z0-9_-]{4,160}$/.test(q.id))
+  .map(q => ({ id: q.id, title: typeof q.title === 'string' ? q.title.slice(0, 40) : '', note: typeof q.note === 'string' ? q.note.slice(0, 400) : '' }));
+let RYOMON = []; try { RYOMON = cleanRyo(JSON.parse(document.getElementById('ryomon').textContent)); } catch (e) { RYOMON = []; }
+const RYO_TTL = 10 * 60 * 1000;   // 一度読んだ良問集を読み直さない時間
+let ryoFetchedAt = 0, ryoFetching = null;
+{ const c = store.get('cd_ryolist', null); if (c && Array.isArray(c.items) && window.__HOSTED) { RYOMON = cleanRyo(c.items); ryoFetchedAt = c.at || 0; } }
 let ryoDone = store.get('cd_ryomon', {});           // { 問題ID: { ok: 一度でも正解した, n: 解いた回数 } }
 let ryoIdx = -1;                                    // 良問集で解いている問題の番号（-1：良問集ではない）
 // 良問への推薦（公開版のみ。Firestore の recos/<問題ID>/votes/<ユーザーID>）。推薦したかどうかは手元に覚える
 let recoMine = store.get('cd_reco', {});
 const RECO = () => HOSTED && window.__reco ? window.__reco : null;
-let ryoTab = 'list', ryoAdmin = false, recoRows = null, recoBusy = false;
+let ryoTab = 'list', recoRows = null, recoBusy = false;
+let ryoAdmin = (() => { try { return !!window.__HOSTED && localStorage.getItem('cd_admin') === '1'; } catch (e) { return false; } })();
 let BANK = {}; try { BANK = JSON.parse(document.getElementById('bank').textContent); } catch (e) { BANK = {}; }
 // 解いた同梱問題は問題IDで記録（問題集を差し替えても番号がずれないように。旧版の番号での記録 cd_seen_read は使わない）
 let seen = store.get('cd_seen_read2', { easy: [], normal: [], hard: [] });
@@ -2769,6 +2805,26 @@ function stopReview() { reviewing = false; newPuzzle(); }
 
 // ---------- 良問集 ----------
 const ryoQ = () => ryoIdx >= 0 ? RYOMON[ryoIdx] : null;
+function setRyomon(items) {
+  const cur = ryoQ();
+  RYOMON = cleanRyo(items);
+  if (cur) ryoIdx = RYOMON.findIndex(q => q.id === cur.id);   // 並びが変わっても、解いている問題を指したままにする
+  store.set('cd_ryolist', { at: ryoFetchedAt, items: RYOMON });
+}
+// Firestore から良問集を読む（RYO_TTL 以内に読んでいれば読まない）。中身が変わったら true
+function fetchRyomon(force) {
+  const R = RECO();
+  if (!R || !R.getList) return Promise.resolve(false);
+  if (!force && ryoFetchedAt && Date.now() - ryoFetchedAt < RYO_TTL) return Promise.resolve(false);
+  if (ryoFetching) return ryoFetching;
+  return ryoFetching = R.getList().then(items => {
+    const before = JSON.stringify(RYOMON);
+    ryoFetchedAt = Date.now();
+    setRyomon(items || RYOMON);
+    return JSON.stringify(RYOMON) !== before;
+  }, () => false).finally(() => { ryoFetching = null; });
+}
+const ryoListOpen = () => !!document.querySelector('.ryosheet.ryomain');
 const ryoTitle = i => RYOMON[i].title || `良問 ${i + 1}`;
 function showRyomon(tab) {
   ryoTab = ryoAdmin && tab === 'reco' ? 'reco' : 'list';
@@ -2777,14 +2833,19 @@ function showRyomon(tab) {
   const row = (q, i) => {
     const sp = decode(q.id), d = ryoDone[q.id];
     const st = d ? (d.ok ? '<span class="rs ok">◎</span>' : '<span class="rs ng">✗</span>') : '<span class="rs">－</span>';
-    return `<button data-ryo="${i}"><span class="no">${i + 1}</span><span class="tt">${esc(ryoTitle(i))}<small>${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}</small></span>${st}</button>`;
+    return `<div class="ryorow"><button data-ryo="${i}"><span class="no">${i + 1}</span><span class="tt">${esc(ryoTitle(i))}<small>${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}</small></span>${st}</button>`
+      + `${ryoAdmin ? `<button class="ed" data-rye="${i}" aria-label="編集">✏️</button>` : ''}</div>`;
   };
-  openSheet(`<div class="ryosheet"><h2>💎 良問集</h2>${ryoTabs()}
+  const waiting = !RYOMON.length && RECO() && !ryoFetchedAt;
+  openSheet(`<div class="ryosheet ryomain"><h2>💎 良問集</h2>${ryoTabs()}
     <div class="hint">えりすぐりの問題を順番に解けます（成績・連続記録の対象外）。${RYOMON.length ? `正解 <b>${okN}</b>/${RYOMON.length}問` : ''}</div>
-    ${RYOMON.length ? `<div class="ryolist">${RYOMON.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ問題がありません。お楽しみに！</div>'}
+    ${RYOMON.length ? `<div class="ryolist">${RYOMON.map(row).join('')}</div>` : `<div class="hint" style="text-align:center;margin:18px 0">${waiting ? '読み込み中…' : 'まだ問題がありません。お楽しみに！'}</div>`}
     <div class="btnrow">${RYOMON.length ? `<button class="btn sec" id="ryoX">閉じる</button><button class="btn" id="ryoGo">${okN < RYOMON.length && okN ? '続きから解く' : '最初から解く'}</button>` : '<button class="btn sec" id="ryoX">閉じる</button>'}</div></div>`);
   document.querySelectorAll('[data-ryo]').forEach(b => b.onclick = () => startRyomon(+b.dataset.ryo));
+  document.querySelectorAll('[data-rye]').forEach(b => b.onclick = () => showRyoForm(RYOMON[+b.dataset.rye].id, 'list'));
   document.getElementById('ryoX').onclick = closeSheet;
+  const wasWaiting = waiting;
+  fetchRyomon().then(changed => { if ((changed || wasWaiting) && ryoListOpen()) showRyomon('list'); });
   const go = document.getElementById('ryoGo');
   if (go) go.onclick = () => { const i = RYOMON.findIndex(q => !(ryoDone[q.id] && ryoDone[q.id].ok)); startRyomon(okN && i >= 0 ? i : 0); };
   bindRyoTabs();
@@ -2809,10 +2870,10 @@ function showReco(reload) {
   const row = (r, i) => {
     const sp = decode(r.id);
     return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : '読めないID'}${inRyo(r.id) ? '<span class="tag">収録済み</span>' : ''}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
-      + `${sp ? `<button data-rco="${i}">開く</button>` : ''}<button data-rcc="${i}">コピー</button></div>`;
+      + `${sp ? `<button data-rco="${i}">開く</button>` : ''}${sp && !inRyo(r.id) ? `<button data-rca="${i}">追加</button>` : ''}</div>`;
   };
   openSheet(`<div class="ryosheet recosheet"><h2>💎 良問集</h2>${ryoTabs()}
-    <div class="hint">プレイヤーが推薦した問題（推薦の多い順）。「コピー」で <code>src/ryomon.json</code> に貼る1行をコピーします</div>
+    <div class="hint">プレイヤーが推薦した問題（推薦の多い順）。「開く」で盤面を確かめ、「追加」で良問集に入れます</div>
     ${recoBusy && !recoRows ? '<div class="hint" style="text-align:center;margin:18px 0">読み込み中…</div>'
       : rows.length ? `<div class="rclist">${rows.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ推薦はありません</div>'}
     <div class="btnrow"><button class="btn sec" id="ryoX">閉じる</button><button class="btn sec" id="rcR">${recoBusy ? '読み込み中…' : '読み直す'}</button></div></div>`);
@@ -2823,12 +2884,65 @@ function showReco(reload) {
     const id = rows[+b.dataset.rco].id;
     closeSheet(); window.scrollTo(0, 0); reviewing = false; ryoIdx = -1; loadId(id, false);
   });
-  document.querySelectorAll('[data-rcc]').forEach(b => b.onclick = () => copyText(`  {"id": "${rows[+b.dataset.rcc].id}", "title": "", "note": ""},`));
+  document.querySelectorAll('[data-rca]').forEach(b => b.onclick = () => showRyoForm(rows[+b.dataset.rca].id, 'reco'));
+}
+
+// ---------- 良問集の追加・編集（管理者だけ。Firestore の ryomon/list を書き換える） ----------
+// back：保存・キャンセル後に戻る先（'list' 良問集の一覧／'reco' 推薦タブ／'' 閉じる）
+function showRyoForm(id, back) {
+  const i = RYOMON.findIndex(q => q.id === id), q = i >= 0 ? RYOMON[i] : null;
+  const sp = decode(id);
+  openSheet(`<div class="ryosheet ryoform"><h2>💎 ${q ? '良問を編集' : '良問集に追加'}</h2>
+    <div class="hint">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}${q ? `・${i + 1}問目` : `・${RYOMON.length + 1}問目として追加`}<br><span style="font-size:10.5px">${esc(id)}</span></div>
+    <label class="rfl" for="rfT">見出し（一覧と出題中に表示）</label>
+    <input class="rfin" id="rfT" maxlength="40" placeholder="例：飛行で殴るか、待つか" value="${esc(q ? q.title : '')}">
+    <label class="rfl" for="rfN">ひとこと（解いた後に表示・なくてもよい）</label>
+    <textarea class="rfin" id="rfN" maxlength="400" placeholder="この問題のポイントなど">${esc(q ? q.note : '')}</textarea>
+    ${q ? `<div class="rfmove"><button id="rfUp" ${i === 0 ? 'disabled' : ''}>↑ 前へ</button><button id="rfDn" ${i === RYOMON.length - 1 ? 'disabled' : ''}>↓ 後ろへ</button></div>` : ''}
+    <div class="btnrow"><button class="btn sec" id="rfC">キャンセル</button><button class="btn" id="rfS">${q ? '保存' : '追加する'}</button></div>
+    ${q ? '<button class="rfdel" id="rfD">良問集から外す</button>' : ''}</div>`);
+  const done = () => { if (back) showRyomon(back); else { closeSheet(); if (puzzle && answered) render(); } };
+  const val = () => ({ id, title: document.getElementById('rfT').value.trim().slice(0, 40), note: document.getElementById('rfN').value.trim().slice(0, 400) });
+  document.getElementById('rfC').onclick = done;
+  document.getElementById('rfS').onclick = () => { const v = val(); editRyomon(items => {
+    const j = items.findIndex(x => x.id === id);
+    if (j >= 0) items[j] = v; else items.push(v);
+    return items;
+  }, q ? '保存しました' : '良問集に追加しました').then(ok => { if (ok) done(); }); };
+  const move = d => () => { const v = val(); editRyomon(items => {
+    const j = items.findIndex(x => x.id === id); if (j < 0) return items;
+    items[j] = v; const k = j + d; if (k < 0 || k >= items.length) return items;
+    [items[j], items[k]] = [items[k], items[j]]; return items;
+  }, '並びを変えました').then(ok => { if (ok) showRyoForm(id, back); }); };
+  const up = document.getElementById('rfUp'), dn = document.getElementById('rfDn'), del = document.getElementById('rfD');
+  if (up) up.onclick = move(-1);
+  if (dn) dn.onclick = move(1);
+  if (del) del.onclick = () => {
+    if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'もう一度押すと外します'; return; }
+    editRyomon(items => items.filter(x => x.id !== id), '良問集から外しました').then(ok => { if (ok) done(); });
+  };
+}
+let ryoSaving = false;
+async function editRyomon(fn, msg) {
+  const R = RECO(); if (!R || !R.editList || ryoSaving) return false;
+  ryoSaving = true;
+  document.querySelectorAll('.ryoform button').forEach(b => { b.disabled = true; });
+  try {
+    const items = await R.editList(cur => cleanRyo(fn(cleanRyo(cur))));
+    ryoFetchedAt = Date.now(); setRyomon(items);
+    toast(msg); return true;
+  } catch (e) {
+    toast(e && e.code === 'permission-denied' ? '保存できませんでした（管理者としてログインしているか確かめてください）' : '保存できませんでした。時間をおいてお試しください', 3000);
+    document.querySelectorAll('.ryoform button').forEach(b => { b.disabled = false; });
+    return false;
+  } finally { ryoSaving = false; }
 }
 
 // ---------- 良問に推薦（答え合わせの画面） ----------
 function recoHtml() {
-  if (!RECO() || RYOMON.some(q => q.id === puzzle.id)) return '';
+  if (!RECO()) return '';
+  if (ryoAdmin) return `<button class="sharebtn reco" id="ryoAddBtn">💎 ${RYOMON.some(q => q.id === puzzle.id) ? '良問集で編集' : '良問集に追加'}</button>`;
+  if (RYOMON.some(q => q.id === puzzle.id)) return '';
   const on = !!recoMine[puzzle.id];
   return `<button class="sharebtn reco ${on ? 'on' : ''}" id="recoBtn">💎 ${on ? '推薦済み' : '良問に推薦'}</button>`;
 }
@@ -3538,6 +3652,7 @@ function bind() {
   on('ryoStop', () => { window.scrollTo(0, 0); newPuzzle(); });
   on('ryoList', () => showRyomon());
   on('recoBtn', toggleReco);
+  on('ryoAddBtn', () => showRyoForm(puzzle.id, ''));
   if (document.getElementById('recoBtn')) warmReco();
   document.querySelectorAll('[data-card]').forEach(el => el.onclick = () => { const s = el.dataset.card; showCard = showCard === s ? -1 : s; render(); });
   document.querySelectorAll('[data-cand]').forEach(el => el.onclick = () => { const s = 'c' + el.dataset.cand; showCard = showCard === s ? -1 : s; render(); });

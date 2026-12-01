@@ -33,17 +33,14 @@
 
 ## 良問集の管理
 
-- 収録する問題は `src/ryomon.json` に書きます（1問1行。`note` の `\n` は改行）。
-  ```json
-  [
-    {"id": "q3-…", "title": "見出し", "note": "解いた後に出すひとこと"}
-  ]
-  ```
-  問題IDは、問題画面の「📤 この問題を共有」に出ます。並べた順に出題されます。
-- 推薦は Firestore の `recos/<問題ID>/votes/<ユーザーID>` に1人1問1票で入ります（Googleログインが必要）。
-- **推薦の見かた**：管理者のアカウントでログインして良問集を開くと「📮 推薦された問題」タブが出ます。推薦の多い順に並び、「開く」で盤面を表示、「コピー」で `ryomon.json` に貼る1行をコピーできます。
-- **管理者の登録**（最初に1回）：Firebaseコンソール →「Authentication」→「ユーザー」で自分の「ユーザーUID」をコピー →「Firestore Database」でコレクション `admins` を作り、ドキュメントIDにそのUIDを入れて保存（フィールドは何でもよい。例：`name` = `kafka`）。そのあとアプリで一度「ランキング」を開くと、良問集に推薦タブが出ます。
-- 推薦の一覧は管理者しか読めません（`firestore.rules`）。不要な推薦は Firestore の `recos` から削除してください。
+- 良問集の中身は Firestore の `ryomon/list`（`items`：`{ id, title, note }` の並び）にあり、**管理者がアプリ上で追加・編集**します。誰でも読めて、書き換えは管理者だけ（`firestore.rules`）。
+  - 推薦タブの「追加」、または答え合わせの画面の「💎 良問集に追加」から、見出しとひとことを入れて追加
+  - 良問集の一覧で ✏️ を押すと、見出し・ひとことの編集、並べ替え（前へ／後ろへ）、外すができる
+  - プレイヤーの端末では、良問集を開いたときに読み直す（10分に1回まで）
+- `src/ryomon.json` は、Firestore を使えないとき（claude.ai 版など）に出す予備です。
+- 推薦は Firestore の `recos/<問題ID>/votes/<ユーザーID>` に1人1問1票で入ります（Googleログインが必要）。推薦タブは管理者だけに出ます（推薦の多い順・開く・追加）。
+- **管理者の登録**（最初に1回）：Firebaseコンソール →「Authentication」→「ユーザー」で自分の「ユーザーUID」をコピー →「Firestore Database」でコレクション `admins` を作り、ドキュメントIDにそのUIDを入れて保存（フィールドは何でもよい。例：`name` = `kafka`）。そのあとアプリで一度「ランキング」を開いてから良問集を開くと、推薦タブと ✏️ が出ます（以後その端末では覚えている）。
+- 不要な推薦は Firestore の `recos` から削除してください。
 
 ---
 殴り算™ (BeatMath™) is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.

@@ -78,6 +78,25 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       if (!boot && !known) return Promise.resolve(false);
       return start().then(b => adminOk || (adminP && Date.now() - adminAt < 5000 ? adminP : recheckAdmin(b)));
     },
+    // 良問集の中身（ryomon/list の items）。まだ無ければ null
+    async getList() {
+      const b = await start();
+      try { const s = await b.fs.getDoc(b.fs.doc(b.db, 'ryomon', 'list')); return s.exists() ? (s.data().items || []) : null; }
+      catch (e) { throw toErr(e); }
+    },
+    // 管理者が良問集を書き換える。最新の中身を読んでから fn で作り直す（トランザクション）
+    async editList(fn) {
+      const b = await start();
+      const ref = b.fs.doc(b.db, 'ryomon', 'list');
+      try {
+        return await b.fs.runTransaction(b.db, async t => {
+          const s = await t.get(ref);
+          const items = fn(s.exists() ? (s.data().items || []) : []);
+          t.set(ref, { items, ts: b.fs.serverTimestamp() });
+          return items;
+        });
+      } catch (e) { throw toErr(e); }
+    },
     async list() {
       const b = await start();
       const s = await b.fs.getDocs(b.fs.query(b.fs.collectionGroup(b.db, 'votes'), b.fs.limit(3000)));
