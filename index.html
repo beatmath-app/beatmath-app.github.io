@@ -23,7 +23,8 @@ window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 // アプリ本体は claude.ai 版と同じコードで、ここで保存先とログインのAPIを差し替えている。
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const MODES = ['basic', 'fdn', 'read'];
-const LIST_TTL = 3 * 60 * 1000;   // 一度読んだランキングを読み直さない時間
+const LIST_TTL = 10 * 60 * 1000;  // 一度読んだランキングを読み直さない時間（端末に保存するので、再読み込みしても読み直さない）
+const LIST_TOP = 20;              // ランキングで読む・出す人数（各モード。アプリ側 src/template4.html の RK_TOP と合わせる）
 let live = null;                  // 今のランキング（自分の書き込みを手元に反映するため）
 let cfg = null;
 try { cfg = (await import('./config.js')).default; } catch (e) { cfg = null; }
@@ -139,8 +140,8 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
         collection: (path) => ({
           // 読み取り回数を抑えるため、リアルタイム購読はしない。
           // ・最初は自分の記録1件だけを読む（自己ベストの登録に必要な分だけ）
-          // ・各モードの上位50件は、ランキングでそのタブを開いたときに1回だけ読む（refresh(mode)）
-          //   一度読んだタブは LIST_TTL のあいだ読み直さない
+          // ・各モードの上位 LIST_TOP 件は、ランキングでそのタブを開いたときに1回だけ読む（refresh(mode)）
+          //   読んだ分は端末（localStorage）にも保存し、LIST_TTL のあいだはページを開き直しても読み直さない
           // ・自分の書き込みは読み直さず、手元の記録に反映する
           onSnapshot: (next, error) => {
             const uid = uidNow();
@@ -159,13 +160,27 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
             (uid ? fs.getDoc(fs.doc(db, path, uid)).then(s => { parts.me = new Map(s.exists() ? [[s.id, s.data()]] : []); })
               : Promise.resolve()).then(emit, fail);
             const unsub = () => { dead = true; if (live && live.path === path) live = null; };
-            // そのモードの上位50件を読む。読んだばかりなら何もしない（null を返す）
+            // そのモードの上位 LIST_TOP 件を読む。読んだばかりなら何もしない（null を返す）
+            const ckey = m => `cd_rk_${path}_${m}`;
+            const KEEP = ['name', 'basic', 'fdn', 'read', 'basicAt', 'fdnAt', 'readAt'];
+            const slim = d => { const o = {}; KEEP.forEach(k => { if (k in d) o[k] = d[k]; }); return o; };
             unsub.refresh = (m) => {
               if (dead || !MODES.includes(m)) return null;
               if (inflight[m]) return inflight[m];
               if (at[m] && Date.now() - at[m] < LIST_TTL) return null;
-              return inflight[m] = fs.getDocs(fs.query(fs.collection(db, path), fs.orderBy(m, 'desc'), fs.limit(50)))
-                .then(s => { parts[m] = new Map(s.docs.map(d => [d.id, d.data()])); at[m] = Date.now(); emit(); }, fail)
+              if (!at[m]) {   // 端末に保存した分がまだ新しければ、それを使う
+                try {
+                  const c = JSON.parse(localStorage.getItem(ckey(m)) || 'null');
+                  if (c && Array.isArray(c.rows) && Date.now() - c.at < LIST_TTL) { parts[m] = new Map(c.rows); at[m] = c.at; emit(); return Promise.resolve(); }
+                } catch (e) {}
+              }
+              return inflight[m] = fs.getDocs(fs.query(fs.collection(db, path), fs.orderBy(m, 'desc'), fs.limit(LIST_TOP)))
+                .then(s => {
+                  const rows = s.docs.map(d => [d.id, slim(d.data())]);
+                  parts[m] = new Map(rows); at[m] = Date.now();
+                  try { localStorage.setItem(ckey(m), JSON.stringify({ at: at[m], rows })); } catch (e) {}
+                  emit();
+                }, fail)
                 .finally(() => { delete inflight[m]; });
             };
             live = { path, uid, parts, emit };
@@ -3554,6 +3569,7 @@ const myBest = m => Math.max(bestRec[m].best, (myRow() || {})[m] || 0);
 // 以降は1回に RK_LIMIT.step 問まで、伸ばした1問につき RK_LIMIT.sec 秒あけて登録する。
 // 届かない分は時間をおいて自動で送り直す。
 const RK_LIMIT = { create: 30, step: 10, sec: 5 };
+const RK_TOP = 20;   // ランキングに出す人数（各モード。公開版 src/hosted_head.html の LIST_TOP と合わせる）
 let rkRetry = null, rkDenied = 0, rkLastWrite = 0;   // rkLastWrite：このページで最後に登録できた時刻
 function pushLater(sec) {
   if (rkRetry) clearTimeout(rkRetry);
@@ -3599,7 +3615,7 @@ function rankListHtml() {
   if (rk.state === 'init') return '<div class="rkst">読み込み中…</div>';
   if (rk.state === 'off') return HOSTED ? '<div class="rkst warn">ランキングに接続できません。通信状況を確認して、ページを再読み込みしてください。</div>' : `<div class="rkst warn">ランキングに接続できません。claude.aiにサインインした状態で、共有されたこのアプリを開くと表示されます。</div>`;
   if (rk.listing[m] && !rk.listed[m]) return '<div class="rkst">読み込み中…</div>';
-  const rows = rk.rows.filter(r => r[m] > 0).sort((a, b) => b[m] - a[m] || (a[m + 'At'] || '').localeCompare(b[m + 'At'] || '')).slice(0, 50);
+  const rows = rk.rows.filter(r => r[m] > 0).sort((a, b) => b[m] - a[m] || (a[m + 'At'] || '').localeCompare(b[m + 'At'] || '')).slice(0, RK_TOP);
   let h = rk.state === 'loading' ? '<div class="rkst">読み込み中…</div>' : rk.state === 'timeout' ? '<div class="rkst warn">ランキングをまだ読み込めていません（表示が古い可能性があります）</div>' : '';
   if (!rows.length) return h + '<div class="rkst">まだ記録がありません。最初の1人になろう！</div>';
   let rank = 0, prev = null;
