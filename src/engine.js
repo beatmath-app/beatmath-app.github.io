@@ -153,14 +153,16 @@ function makeSolver(board, maxPly, deadline = 0) {
   }
 
   // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：自分のクリーチャー数 − 相手のクリーチャー数。
-  // 大きさとライフは見ない（相討ちは損にしない）。1/1024 単位の端数
+  // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：まず「自分のクリーチャー数 − 相手のクリーチャー数」、
+  // それが同じならライフ（勝ちなら自分の残りライフ、負けなら相手の残りライフの少なさ）。大きさは見ない（相討ちは損にしない）。
+  // 数の差1つ＝32、ライフ1点＝1（0〜31点で数える）の 1/1024 単位の端数
   function endBonus1(st, iWin) {
     let v = 0;
     for (const side of [0, 1]) {
       const cs = sides[side], sg = side === 0 ? 1 : -1;
       for (let i = 0; i < cs.length; i++) if (st.a[side] >> i & 1) v += sg;
     }
-    return v / 1024;
+    return Math.max(-400, Math.min(400, 32 * v + lifeBonus(st.life))) / 1024;
   }
 
   function key(st, ply) {
@@ -466,6 +468,8 @@ const LEVELS = {
   hard:   { me: [3, 4], op: [2, 4], maxPly: 60, life: [3, 14], flyP: 0.2,  tapP: 0.3,  kwP: 0.55, kwMax: 2, maxTotal: 6 },
 };
 
+// 決着した時点のライフの差（0〜31点で数える。勝ちなら自分の残りライフ、負けなら相手の残りライフの少なさになる）
+function lifeBonus(life) { const c = x => Math.max(0, Math.min(31, x)); return c(life[0]) - c(life[1]); }
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function randCreature(flyP, kwP = 0, kwMax = 0, pool = KW_POOL_BASIC, reachP = 0.1) {
   const p = rint(1, 5);

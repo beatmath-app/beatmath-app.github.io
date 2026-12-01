@@ -980,6 +980,10 @@ function optShort(o) { return o.pre ? `${cshort(o.pre.card)}→${tgsLabel(o.pre.
 const optMatch = (o, cast, mine) => !o.pre && (o.cast || null) === (cast || null) && sameSet(o.attackers, mine);
 // 最善と同じターンに勝てるが、勝った時点の盤面（クリーチャー・手札の枚数の差）で劣る手
 const sameTurnWorse = (o, b) => o.grade === 'slow' && b && o.c.cls === 'win' && b.c.cls === 'win' && o.c.n === b.c.n && o.c.mine === b.c.mine;
+// 同じターンに勝つ手の差：決着時の端数（1/1024 単位）＝ 数の差×32 ＋ 残りライフ（0〜31）
+const endCount = o => Math.floor(Math.round((o.value - Math.round(o.value)) * 1024) / 32);
+const lifeWorse = (o, b) => sameTurnWorse(o, b) && o.value !== undefined && endCount(o) >= endCount(b);
+const worseTag = (o, b) => sameTurnWorse(o, b) ? (lifeWorse(o, b) ? '（ライフで損）' : '（盤面で損）') : '';
 function outLabel(c) {
   if (c.cls === 'win') return c.mine ? (c.n === 1 ? 'このターンで勝ち' : `自分の${c.n}ターン目に勝ち`) : `相手の${c.n}ターン目中に勝ち`;
   if (c.cls === 'loss') return c.mine ? `自分の${c.n}ターン目中に負け` : `相手の${c.n}ターン目に負け`;
@@ -1174,6 +1178,7 @@ function insight(you, bests) {
     const oc = firstCast(you.line, 1);
     if (oc) msgs.push(`この攻撃には相手の${cname(oc.c)}が刺さります（→ ${oc.tg.map(tgPlain).join('・')}）。`);
     if (you.grade === 'loss') msgs.push('相手の最善の反撃で先にライフを削り切られます。攻撃してタップした生物は、相手のターンにブロックできません。');
+    else if (you.grade === 'slow' && lifeWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点の<b>ライフが最善より少なく</b>なっています。');
     else if (you.grade === 'slow' && sameTurnWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点で<b>クリーチャーや手札を余計に失って</b>います。必要のない攻撃や呪文は控えましょう。');
     else if (you.grade === 'slow') msgs.push(`勝てますが、最善（${outLabel(b.c)}）より決着が遅くなり、相手に余計な手番を与えます。`);
     else if (you.grade === 'open') msgs.push('負けはしませんが、より良い攻め方があります。');
@@ -1244,7 +1249,7 @@ function resultHtml() {
   const vo = P.opts[viewIdx];
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
-      <div class="small">あなた：${optLabel(you)} → <b>${outLabel(you.c)}${sameTurnWorse(you, bests[0]) ? '（盤面で損）' : ''}</b><br>
+      <div class="small">あなた：${optLabel(you)} → <b>${outLabel(you.c)}${worseTag(you, bests[0])}</b><br>
       AI：${bestsLabel(bests)} → <b>${outLabel(bests[0].c)}</b></div></div>
     <div class="hint">${insight(you, bests)}</div>
     <div class="sec-title">🧮 全攻撃パターンの評価 <span style="font-size:11px;color:var(--sub);font-weight:700">（タップで展開を表示）</span></div>
@@ -1252,9 +1257,9 @@ function resultHtml() {
       const o = g.opts.includes(you) ? you : g.opts[0], i = P.opts.indexOf(o), mine = g.opts.includes(you);
       return `<div class="opt g-${o.grade} ${lineOpen && g.opts.some(x => P.opts.indexOf(x) === viewIdx) ? 'sel' : ''}" data-v="${i}"><span class="mark">${MARK[o.grade]}</span>
         <span class="atk">${g.label}${mine ? '<span class="tag you">あなた</span>' : ''}${o.grade === 'best' ? '<span class="tag ai">AI</span>' : ''}${g.opts.some(isNaive) && o.grade !== 'best' ? '<span class="tag naive">手札無視なら正解</span>' : ''}</span>
-        <span class="out">${outLabel(o.c)}${sameTurnWorse(o, bests[0]) ? '（盤面で損）' : ''}</span></div>`;
+        <span class="out">${outLabel(o.c)}${worseTag(o, bests[0])}</span></div>`;
     }).join('')}</div>
-    ${legendHtml('<b>◎</b> 最善　<b>○</b> 勝てるが遅い／盤面で損（正解扱い）<br><b>△</b> 決着つかず／見劣り　<b>×</b> 負け')}
+    ${legendHtml('<b>◎</b> 最善　<b>○</b> 勝てるが遅い／盤面やライフで損（正解扱い）<br><b>△</b> 決着つかず／見劣り　<b>×</b> 負け')}
     ${lineSection(optLabel(vo), `<div class="tabs">
       <button data-v="${yi}" class="${viewIdx === yi ? 'on' : ''}">あなたの攻撃</button>
       <button data-v="${bi}" class="${viewIdx === bi ? 'on' : ''}">AIの最善手</button>

@@ -798,14 +798,16 @@ function makeSolver(board, maxPly, deadline = 0) {
   }
 
   // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：自分のクリーチャー数 − 相手のクリーチャー数。
-  // 大きさとライフは見ない（相討ちは損にしない）。1/1024 単位の端数
+  // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：まず「自分のクリーチャー数 − 相手のクリーチャー数」、
+  // それが同じならライフ（勝ちなら自分の残りライフ、負けなら相手の残りライフの少なさ）。大きさは見ない（相討ちは損にしない）。
+  // 数の差1つ＝32、ライフ1点＝1（0〜31点で数える）の 1/1024 単位の端数
   function endBonus1(st, iWin) {
     let v = 0;
     for (const side of [0, 1]) {
       const cs = sides[side], sg = side === 0 ? 1 : -1;
       for (let i = 0; i < cs.length; i++) if (st.a[side] >> i & 1) v += sg;
     }
-    return v / 1024;
+    return Math.max(-400, Math.min(400, 32 * v + lifeBonus(st.life))) / 1024;
   }
 
   function key(st, ply) {
@@ -1111,6 +1113,8 @@ const LEVELS = {
   hard:   { me: [3, 4], op: [2, 4], maxPly: 60, life: [3, 14], flyP: 0.2,  tapP: 0.3,  kwP: 0.55, kwMax: 2, maxTotal: 6 },
 };
 
+// 決着した時点のライフの差（0〜31点で数える。勝ちなら自分の残りライフ、負けなら相手の残りライフの少なさになる）
+function lifeBonus(life) { const c = x => Math.max(0, Math.min(31, x)); return c(life[0]) - c(life[1]); }
 function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
 function randCreature(flyP, kwP = 0, kwMax = 0, pool = KW_POOL_BASIC, reachP = 0.1) {
   const p = rint(1, 5);
@@ -1385,14 +1389,15 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
   }
 
   // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：自分のクリーチャー数 − 相手のクリーチャー数。
-  // 大きさとライフは見ない（相討ちは損にしない）。1/1024 単位の端数
+  // まず数の差（1つ＝32）、同じならライフ（1点＝1、0〜31点）。大きさは見ない（相討ちは損にしない）。1/1024 単位の端数（engine.js と同じ）
   function endBonus1(st, iWin) {
     let v = 0;
     for (const side of [0, 1]) {
       const cs = sides[side], sg = side === 0 ? 1 : -1;
       for (let i = 0; i < cs.length; i++) if (st.a[side] >> i & 1) v += sg;
     }
-    return v / 1024;
+    const cl = x => Math.max(0, Math.min(31, x));
+    return Math.max(-400, Math.min(400, 32 * v + cl(st.life[0]) - cl(st.life[1]))) / 1024;
   }
 
   function key(st, ply) {
@@ -1993,7 +1998,8 @@ function nextPhase(s, ev) {
 }
 
 // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：（自分のクリーチャー数 − 相手のクリーチャー数）＋（自分の手札 − 相手の手札）。
-// クリーチャーの大きさとライフは見ない（相討ちは損にしない）。1/1024 単位の端数にして評価値に足す
+// 決着した時点の良さ：まず「クリーチャー＋手札の数の差」、それが同じならライフ（勝ちなら自分の残りライフ、負けなら相手の残りライフの少なさ）。
+// クリーチャーの大きさは見ない（相討ちは損にしない）。数の差1つ＝32、ライフ1点＝1（0〜31点）の 1/1024 単位の端数にして評価値に足す
 // （|端数| < 0.4 なので、何ターン目の決着かは変わらない。2進の端数なので計算の誤差も出ない）
 function endBonus(s, iWin) {
   let v = 0;
@@ -2002,7 +2008,8 @@ function endBonus(s, iWin) {
     for (const c of s.cr[side]) if (c.alive) v += sg;
     v += sg * s.hand[side].length;
   }
-  return Math.max(-400, Math.min(400, v)) / 1024;
+  const cl = x => Math.max(0, Math.min(31, x));
+  return Math.max(-400, Math.min(400, 32 * v + cl(s.life[0]) - cl(s.life[1]))) / 1024;
 }
 function terminal(s) {
   if (s.life[1] <= 0) return WIN - s.ply + endBonus(s, true);
@@ -2030,7 +2037,7 @@ function advance(s, ev, maxPly) {
           if (s.phase === 'w1' && vanillaHook && !disableVanilla && s.ply > 0 && (handCount(s) === 0 || s.ply >= trickPly)) {
             let v = vanillaHook(s);
             const hd = s.hand[0].length - s.hand[1].length;
-            v += Math.abs(v) < 900 ? 12 * hd : hd / 1024;   // 決着する場合は、決着時の比べ方（数の差）にそろえる
+            v += Math.abs(v) < 900 ? 12 * hd : 32 * hd / 1024;   // 決着する場合は、決着時の比べ方（数の差1つ＝32/1024）にそろえる
             s.val = v; s.vanilla = true; s.approx = handCount(s) > 0; return s;
           }
           openWindow(s, s.phase);
@@ -3539,6 +3546,10 @@ function optShort(o) { return o.pre ? `${cshort(o.pre.card)}→${tgsLabel(o.pre.
 const optMatch = (o, cast, mine) => !o.pre && (o.cast || null) === (cast || null) && sameSet(o.attackers, mine);
 // 最善と同じターンに勝てるが、勝った時点の盤面（クリーチャー・手札の枚数の差）で劣る手
 const sameTurnWorse = (o, b) => o.grade === 'slow' && b && o.c.cls === 'win' && b.c.cls === 'win' && o.c.n === b.c.n && o.c.mine === b.c.mine;
+// 同じターンに勝つ手の差：決着時の端数（1/1024 単位）＝ 数の差×32 ＋ 残りライフ（0〜31）
+const endCount = o => Math.floor(Math.round((o.value - Math.round(o.value)) * 1024) / 32);
+const lifeWorse = (o, b) => sameTurnWorse(o, b) && o.value !== undefined && endCount(o) >= endCount(b);
+const worseTag = (o, b) => sameTurnWorse(o, b) ? (lifeWorse(o, b) ? '（ライフで損）' : '（盤面で損）') : '';
 function outLabel(c) {
   if (c.cls === 'win') return c.mine ? (c.n === 1 ? 'このターンで勝ち' : `自分の${c.n}ターン目に勝ち`) : `相手の${c.n}ターン目中に勝ち`;
   if (c.cls === 'loss') return c.mine ? `自分の${c.n}ターン目中に負け` : `相手の${c.n}ターン目に負け`;
@@ -3733,6 +3744,7 @@ function insight(you, bests) {
     const oc = firstCast(you.line, 1);
     if (oc) msgs.push(`この攻撃には相手の${cname(oc.c)}が刺さります（→ ${oc.tg.map(tgPlain).join('・')}）。`);
     if (you.grade === 'loss') msgs.push('相手の最善の反撃で先にライフを削り切られます。攻撃してタップした生物は、相手のターンにブロックできません。');
+    else if (you.grade === 'slow' && lifeWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点の<b>ライフが最善より少なく</b>なっています。');
     else if (you.grade === 'slow' && sameTurnWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点で<b>クリーチャーや手札を余計に失って</b>います。必要のない攻撃や呪文は控えましょう。');
     else if (you.grade === 'slow') msgs.push(`勝てますが、最善（${outLabel(b.c)}）より決着が遅くなり、相手に余計な手番を与えます。`);
     else if (you.grade === 'open') msgs.push('負けはしませんが、より良い攻め方があります。');
@@ -3803,7 +3815,7 @@ function resultHtml() {
   const vo = P.opts[viewIdx];
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
-      <div class="small">あなた：${optLabel(you)} → <b>${outLabel(you.c)}${sameTurnWorse(you, bests[0]) ? '（盤面で損）' : ''}</b><br>
+      <div class="small">あなた：${optLabel(you)} → <b>${outLabel(you.c)}${worseTag(you, bests[0])}</b><br>
       AI：${bestsLabel(bests)} → <b>${outLabel(bests[0].c)}</b></div></div>
     <div class="hint">${insight(you, bests)}</div>
     <div class="sec-title">🧮 全攻撃パターンの評価 <span style="font-size:11px;color:var(--sub);font-weight:700">（タップで展開を表示）</span></div>
@@ -3811,9 +3823,9 @@ function resultHtml() {
       const o = g.opts.includes(you) ? you : g.opts[0], i = P.opts.indexOf(o), mine = g.opts.includes(you);
       return `<div class="opt g-${o.grade} ${lineOpen && g.opts.some(x => P.opts.indexOf(x) === viewIdx) ? 'sel' : ''}" data-v="${i}"><span class="mark">${MARK[o.grade]}</span>
         <span class="atk">${g.label}${mine ? '<span class="tag you">あなた</span>' : ''}${o.grade === 'best' ? '<span class="tag ai">AI</span>' : ''}${g.opts.some(isNaive) && o.grade !== 'best' ? '<span class="tag naive">手札無視なら正解</span>' : ''}</span>
-        <span class="out">${outLabel(o.c)}${sameTurnWorse(o, bests[0]) ? '（盤面で損）' : ''}</span></div>`;
+        <span class="out">${outLabel(o.c)}${worseTag(o, bests[0])}</span></div>`;
     }).join('')}</div>
-    ${legendHtml('<b>◎</b> 最善　<b>○</b> 勝てるが遅い／盤面で損（正解扱い）<br><b>△</b> 決着つかず／見劣り　<b>×</b> 負け')}
+    ${legendHtml('<b>◎</b> 最善　<b>○</b> 勝てるが遅い／盤面やライフで損（正解扱い）<br><b>△</b> 決着つかず／見劣り　<b>×</b> 負け')}
     ${lineSection(optLabel(vo), `<div class="tabs">
       <button data-v="${yi}" class="${viewIdx === yi ? 'on' : ''}">あなたの攻撃</button>
       <button data-v="${bi}" class="${viewIdx === bi ? 'on' : ''}">AIの最善手</button>
