@@ -43,10 +43,15 @@ function ccCombat(att, blk) {
     aAlive: att.map(a => a.alive), bAlive: blk.map(b => b.alive), toPlayer: 0, gain: [0, 0] }];
   for (const step of (anyFS ? [1, 2] : [0])) {
     const next = [];
-    for (const st of states) for (const o of ccStep(att, blk, st, step)) next.push(o);
+    for (const st of states) for (const o of ccStep(att, blk, st, step)) { if (step === 2) o.s1 = st; next.push(o); }
     states = next;
   }
   return states;
+}
+// 先制ダメージ・ステップの後にも状況起因処理がある：そこで防御側のライフが0以下なら、通常ダメージ（防御側の絆魂など）の前に決着。
+// 結果 o の、ライフ defLife の防御側に対して実際に起きる戦闘の結果（o 自身か、先制ステップで止まった o.s1）
+function ccEffective(o, defLife) {
+  return o.s1 && defLife - o.s1.toPlayer + o.s1.gain[1] <= 0 ? o.s1 : o;
 }
 function ccStep(att, blk, st, step) {
   const aAdd = att.map(() => 0), aDTn = att.map(() => false);
@@ -219,14 +224,21 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
     const B = [], bIdx = [];
     avail.forEach((bi, k) => { if (assign[k] >= 0) { B.push(flat(dcs[bi], { target: assign[k] })); bIdx.push(bi); } });
     const seen = new Set(); outs = [];
-    for (const o of ccCombat(A, B)) {
+    const pack = o => {
       let deadAtt = 0, deadDef = 0;
       attackers.forEach((ai, j) => { if (!o.aAlive[j]) deadAtt |= 1 << ai; });
       bIdx.forEach((bi, j) => { if (!o.bAlive[j]) deadDef |= 1 << bi; });
+      return { deadAtt, deadDef, toPlayer: o.toPlayer, gain: o.gain };
+    };
+    const okey = x => x.deadAtt + ',' + x.deadDef + ',' + x.gain[0] + ',' + (x.gain[1] - x.toPlayer);
+    for (const o of ccCombat(A, B)) {
+      const x = pack(o);
+      // 先制ダメージ・ステップの後の状態（防御側のライフしだいでそこで決着する）。ライフは局面ごとに違うので resolve で判定
+      if (o.s1) x.s1 = pack(o.s1);
       // 結果の局面が同じになるもの（残るクリーチャーとライフが同じ）は最初の1つだけ
-      const k = deadAtt + ',' + deadDef + ',' + o.gain[0] + ',' + (o.gain[1] - o.toPlayer);
+      const k = okey(x) + (x.s1 ? '|' + okey(x.s1) : '');
       if (seen.has(k)) continue; seen.add(k);
-      outs.push({ deadAtt, deadDef, toPlayer: o.toPlayer, gain: o.gain });
+      outs.push(x);
     }
     combatCache.set(ck, outs);
     return outs;
@@ -237,7 +249,8 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
     const acs = sides[att];
     let tapped = 0;
     attackers.forEach(ai => { if (!acs[ai].vg) tapped |= 1 << ai; });   // 警戒は攻撃してもタップしない
-    return combatOuts(att, attackers, avail, assign).map(o => {
+    return combatOuts(att, attackers, avail, assign).map(o0 => {
+      const o = ccEffective(o0, st.life[def]);   // 先制ダメージで決着したら通常ダメージは起きない
       const a = [st.a[0], st.a[1]];
       a[att] &= ~o.deadAtt; a[def] &= ~o.deadDef;
       const life = [st.life[0], st.life[1]];
@@ -666,7 +679,8 @@ function combatDamage(s0) {
   });
   const outs = ccCombat(att, blk);
   const seen = new Set(), res = [];
-  for (const o of outs) {
+  for (const o0 of outs) {
+    const o = ccEffective(o0, s0.life[def]);   // 先制ダメージで決着したら通常ダメージは起きない
     const ns = clone(s0), ev = [];
     aIdx.forEach((i, k) => { const c = ns.cr[act][i]; c.dmg = o.aDmg[k]; if (o.aDT[k]) c.dtHit = true; if (c.alive && !o.aAlive[k]) { c.alive = false; ev.push({ t: 'die', side: act, i }); } });
     bIdx.forEach((j, k) => { const c = ns.cr[def][j]; c.dmg = o.bDmg[k]; if (o.bDT[k]) c.dtHit = true; if (c.alive && !o.bAlive[k]) { c.alive = false; ev.push({ t: 'die', side: def, i: j }); } });
