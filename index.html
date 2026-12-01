@@ -40,16 +40,57 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
     await new Promise(res => { const u = authm.onAuthStateChanged(auth, () => { u(); res(); }); }); // 前回のログイン状態を復元
     return { auth, authm, db: fs.getFirestore(app), fs };
   })());
+  // 管理者か（Firestore の admins/<ユーザーID> があるか）。分かったら手元に覚え、次回からは良問集を開いたときに確かめる
+  let adminP = null;
+  const checkAdmin = async (b) => {
+    const u = b.auth.currentUser;
+    let ok = false;
+    if (u) { try { ok = (await b.fs.getDoc(b.fs.doc(b.db, 'admins', u.uid))).exists(); } catch (e) { ok = false; } }
+    try { ok ? localStorage.setItem('cd_admin', '1') : localStorage.removeItem('cd_admin'); } catch (e) {}
+    return ok;
+  };
   const toErr = e => ({ code: e && (e.code === 'unavailable' || e.code === 'permission-denied') ? e.code : 'invalid_argument', message: String(e && e.message || e) });
   window.__auth = {
     async signIn() {
       const b = await start();
       const p = new b.authm.GoogleAuthProvider();
       p.setCustomParameters({ prompt: 'select_account' });
-      return (await b.authm.signInWithPopup(b.auth, p)).user;
+      const u = (await b.authm.signInWithPopup(b.auth, p)).user;
+      adminP = checkAdmin(b);
+      return u;
     },
-    async signOut() { const b = await start(); await b.authm.signOut(b.auth); },
+    async signOut() { const b = await start(); await b.authm.signOut(b.auth); adminP = null; try { localStorage.removeItem('cd_admin'); } catch (e) {} },
     async current() { const b = await start(); const u = b.auth.currentUser; return u ? { uid: u.uid, name: u.displayName || '' } : null; },
+  };
+  // 良問への推薦：recos/<問題ID>/votes/<ユーザーID>（1人1問1票）。一覧（集計）は管理者だけが読める
+  window.__reco = {
+    async signedIn() { const b = await start(); return !!b.auth.currentUser; },
+    async vote(pid, on) {
+      const b = await start();
+      let u = b.auth.currentUser;
+      if (!u) u = await window.__auth.signIn();
+      const ref = b.fs.doc(b.db, 'recos', pid, 'votes', u.uid);
+      try { on ? await b.fs.setDoc(ref, { ts: b.fs.serverTimestamp() }) : await b.fs.deleteDoc(ref); }
+      catch (e) { throw toErr(e); }
+    },
+    // Firebase をまだ読み込んでいなくて、管理者と分かっていない人には何もしない（読み取りを増やさない）
+    isAdmin() {
+      let known = false; try { known = localStorage.getItem('cd_admin') === '1'; } catch (e) {}
+      if (!boot && !known) return Promise.resolve(false);
+      return start().then(b => adminP || (adminP = checkAdmin(b)));
+    },
+    async list() {
+      const b = await start();
+      const s = await b.fs.getDocs(b.fs.query(b.fs.collectionGroup(b.db, 'votes'), b.fs.limit(3000)));
+      const m = new Map();
+      s.docs.forEach(d => {
+        const pid = d.ref.parent.parent && d.ref.parent.parent.id; if (!pid) return;
+        const t = d.data().ts, ms = t && t.toMillis ? t.toMillis() : 0;
+        const r = m.get(pid) || { id: pid, n: 0, last: 0 };
+        r.n++; r.last = Math.max(r.last, ms); m.set(pid, r);
+      });
+      return [...m.values()];
+    },
   };
   window.__setClaude({
     use: async (name) => {
@@ -311,6 +352,17 @@ h1 span{color:var(--gold)}
 .ryolist .tt small{display:block;font-size:11px;color:var(--sub);font-weight:700;margin-top:1px}
 .ryolist .rs{flex:none;font-size:15px;color:var(--sub);width:22px;text-align:center}
 .ryolist .rs.ok{color:var(--gold)}.ryolist .rs.ng{color:var(--bad)}
+.shrow{display:flex;gap:8px;margin-top:14px}
+.shrow .sharebtn{margin-top:0;flex:1}
+.sharebtn.reco{border-color:var(--spell);color:#d9c4ff}
+.sharebtn.reco.on{background:rgba(185,140,255,.16)}
+.rclist{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px;max-height:52vh;overflow:auto}
+.rcrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:13px;font-weight:700}
+.rcrow .cnt{flex:none;min-width:40px;color:var(--spell);font-size:14px}
+.rcrow .tt{flex:1;min-width:0}
+.rcrow .tt small{display:block;font-size:10.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcrow .tag{display:inline-block;font-size:10px;padding:0 6px;border-radius:99px;background:var(--gold);color:#222;margin-left:4px;vertical-align:1px}
+.rcrow button{flex:none;padding:6px 9px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:12px;font-weight:700}
 .linkbar{background:var(--panel2);border:1px dashed var(--line);border-radius:12px;padding:7px 12px;margin-bottom:10px;font-size:12px;color:var(--sub)}
 .pname{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:12px;color:var(--sub);font-weight:700}
 .pname input{flex:1;min-width:0;background:#0e1018;border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;font-size:14px;padding:8px 10px}
@@ -2499,6 +2551,10 @@ let review = store.get('cd_review', []);
 let RYOMON = []; try { RYOMON = JSON.parse(document.getElementById('ryomon').textContent).filter(q => q && q.id); } catch (e) { RYOMON = []; }
 let ryoDone = store.get('cd_ryomon', {});           // { 問題ID: { ok: 一度でも正解した, n: 解いた回数 } }
 let ryoIdx = -1;                                    // 良問集で解いている問題の番号（-1：良問集ではない）
+// 良問への推薦（公開版のみ。Firestore の recos/<問題ID>/votes/<ユーザーID>）。推薦したかどうかは手元に覚える
+let recoMine = store.get('cd_reco', {});
+const RECO = () => HOSTED && window.__reco ? window.__reco : null;
+let ryoTab = 'list', ryoAdmin = false, recoRows = null, recoBusy = false;
 let BANK = {}; try { BANK = JSON.parse(document.getElementById('bank').textContent); } catch (e) { BANK = {}; }
 // 解いた同梱問題は問題IDで記録（問題集を差し替えても番号がずれないように。旧版の番号での記録 cd_seen_read は使わない）
 let seen = store.get('cd_seen_read2', { easy: [], normal: [], hard: [] });
@@ -2711,14 +2767,16 @@ function stopReview() { reviewing = false; newPuzzle(); }
 // ---------- 良問集 ----------
 const ryoQ = () => ryoIdx >= 0 ? RYOMON[ryoIdx] : null;
 const ryoTitle = i => RYOMON[i].title || `良問 ${i + 1}`;
-function showRyomon() {
+function showRyomon(tab) {
+  ryoTab = ryoAdmin && tab === 'reco' ? 'reco' : 'list';
+  if (ryoTab === 'reco') { showReco(); return; }
   const okN = RYOMON.filter(q => ryoDone[q.id] && ryoDone[q.id].ok).length;
   const row = (q, i) => {
     const sp = decode(q.id), d = ryoDone[q.id];
     const st = d ? (d.ok ? '<span class="rs ok">◎</span>' : '<span class="rs ng">✗</span>') : '<span class="rs">－</span>';
     return `<button data-ryo="${i}"><span class="no">${i + 1}</span><span class="tt">${esc(ryoTitle(i))}<small>${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}</small></span>${st}</button>`;
   };
-  openSheet(`<div class="ryosheet"><h2>💎 良問集</h2>
+  openSheet(`<div class="ryosheet"><h2>💎 良問集</h2>${ryoTabs()}
     <div class="hint">えりすぐりの問題を順番に解けます（成績・連続記録の対象外）。${RYOMON.length ? `正解 <b>${okN}</b>/${RYOMON.length}問` : ''}</div>
     ${RYOMON.length ? `<div class="ryolist">${RYOMON.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ問題がありません。お楽しみに！</div>'}
     <div class="btnrow">${RYOMON.length ? `<button class="btn sec" id="ryoX">閉じる</button><button class="btn" id="ryoGo">${okN < RYOMON.length && okN ? '続きから解く' : '最初から解く'}</button>` : '<button class="btn sec" id="ryoX">閉じる</button>'}</div></div>`);
@@ -2726,6 +2784,77 @@ function showRyomon() {
   document.getElementById('ryoX').onclick = closeSheet;
   const go = document.getElementById('ryoGo');
   if (go) go.onclick = () => { const i = RYOMON.findIndex(q => !(ryoDone[q.id] && ryoDone[q.id].ok)); startRyomon(okN && i >= 0 ? i : 0); };
+  bindRyoTabs();
+  // 管理者（Firestore の admins/<ユーザーID> がある人）だけ「推薦」タブを出す
+  const R = RECO();
+  if (R && !ryoAdmin) R.isAdmin().then(ok => { if (ok) { ryoAdmin = true; if (document.querySelector('.ryosheet')) showRyomon(ryoTab); } }, () => {});
+}
+const ryoTabs = () => ryoAdmin ? `<div class="seg mode" style="margin-top:8px"><button data-rt="list" class="${ryoTab === 'list' ? 'on' : ''}">良問集</button><button data-rt="reco" class="${ryoTab === 'reco' ? 'on' : ''}">📮 推薦された問題</button></div>` : '';
+function bindRyoTabs() { document.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => showRyomon(b.dataset.rt)); }
+
+// ---------- 推薦された問題（管理者だけ） ----------
+function showReco(reload) {
+  const R = RECO();
+  if (R && (reload || (!recoRows && !recoBusy))) {
+    recoBusy = true;
+    R.list().then(rows => { recoRows = rows; }, () => { recoRows = recoRows || []; toast('推薦を読み込めませんでした'); })
+      .then(() => { recoBusy = false; if (document.querySelector('.recosheet')) showReco(); });
+  }
+  const inRyo = id => RYOMON.some(q => q.id === id);
+  const rows = (recoRows || []).slice().sort((a, b) => b.n - a.n || b.last - a.last);
+  const day = ms => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const row = (r, i) => {
+    const sp = decode(r.id);
+    return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : '読めないID'}${inRyo(r.id) ? '<span class="tag">収録済み</span>' : ''}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
+      + `${sp ? `<button data-rco="${i}">開く</button>` : ''}<button data-rcc="${i}">コピー</button></div>`;
+  };
+  openSheet(`<div class="ryosheet recosheet"><h2>💎 良問集</h2>${ryoTabs()}
+    <div class="hint">プレイヤーが推薦した問題（推薦の多い順）。「コピー」で <code>src/ryomon.json</code> に貼る1行をコピーします</div>
+    ${recoBusy && !recoRows ? '<div class="hint" style="text-align:center;margin:18px 0">読み込み中…</div>'
+      : rows.length ? `<div class="rclist">${rows.map(row).join('')}</div>` : '<div class="hint" style="text-align:center;margin:18px 0">まだ推薦はありません</div>'}
+    <div class="btnrow"><button class="btn sec" id="ryoX">閉じる</button><button class="btn sec" id="rcR">${recoBusy ? '読み込み中…' : '読み直す'}</button></div></div>`);
+  document.getElementById('ryoX').onclick = closeSheet;
+  document.getElementById('rcR').onclick = () => { if (!recoBusy) showReco(true); };
+  bindRyoTabs();
+  document.querySelectorAll('[data-rco]').forEach(b => b.onclick = () => {
+    const id = rows[+b.dataset.rco].id;
+    closeSheet(); window.scrollTo(0, 0); reviewing = false; ryoIdx = -1; loadId(id, false);
+  });
+  document.querySelectorAll('[data-rcc]').forEach(b => b.onclick = () => copyText(`  {"id": "${rows[+b.dataset.rcc].id}", "title": "", "note": ""},`));
+}
+
+// ---------- 良問に推薦（答え合わせの画面） ----------
+function recoHtml() {
+  if (!RECO() || RYOMON.some(q => q.id === puzzle.id)) return '';
+  const on = !!recoMine[puzzle.id];
+  return `<button class="sharebtn reco ${on ? 'on' : ''}" id="recoBtn">💎 ${on ? '推薦済み' : '良問に推薦'}</button>`;
+}
+let recoSending = false, recoSigned = null, recoWarm = false;
+// ボタンを出したときに Firebase を読み込んでおく（押してからだと、ログインのポップアップがブロックされやすい）
+function warmReco() {
+  const R = RECO(); if (!R || recoWarm) return;
+  recoWarm = true; R.signedIn().then(v => { recoSigned = v; }, () => { recoWarm = false; });
+}
+async function toggleReco() {
+  const R = RECO(); if (!R || recoSending) return;
+  const id = puzzle.id, on = !recoMine[id];
+  if (on && !recoSigned) toast('Googleでログインして推薦します', 2400);
+  recoSending = true;
+  try {
+    await R.vote(id, on);
+    recoSigned = true;
+    if (on) recoMine[id] = 1; else delete recoMine[id];
+    store.set('cd_reco', recoMine);
+    toast(on ? '良問に推薦しました！ありがとうございます' : '推薦を取り消しました');
+    if (rkInit && !rk.uid) restartRanking();   // 推薦のためにログインしたら、ランキングにも反映
+  } catch (e) {
+    const c = (e && e.code) || '';
+    toast(c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request' ? 'ログインをキャンセルしました'
+      : c === 'auth/popup-blocked' ? 'ポップアップがブロックされました。許可してからもう一度押してください'
+      : '推薦できませんでした。時間をおいてお試しください');
+  }
+  recoSending = false;
+  if (puzzle && puzzle.id === id && answered) render();
 }
 function startRyomon(i) {
   closeSheet(); window.scrollTo(0, 0);
@@ -3013,7 +3142,7 @@ function resultHtml() {
       <button data-v="${bi}" class="${viewIdx === bi ? 'on' : ''}">AIの最善手</button>
     </div><div class="line">${lineHtml(vo.line, vo.c)}</div>`)}
     ${ryoNoteHtml()}
-    ${shareHtml()}
+    ${recoHtml() ? `<div class="shrow">${shareHtml()}${recoHtml()}</div>` : shareHtml()}
     ${nextButtons()}
   </div>`;
 }
@@ -3064,7 +3193,7 @@ function readResultHtml() {
     ${legendHtml('<b>◎</b> 最善（勝てる手の中で勝率の差5%以内）<br><b>○</b> 惜しい（15%以内・正解扱い。一度も勝てない手は最善と同じ勝率のとき）<br><b>×</b> 不正解（一度も勝てず、勝率も最善より低い手を含む）<br><b>勝</b>＝勝ち　<b>負</b>＝負け　<b>分</b>＝決着つかず（小さい数字は決着するターン）')}
     ${lineSection(`${optLabel(vopt)} × 相手が${scenShort(P.scen[vs])}`, `<div class="line">${lineHtml(cell.line, cell.c)}</div>`)}
     ${ryoNoteHtml()}
-    ${shareHtml()}
+    ${recoHtml() ? `<div class="shrow">${shareHtml()}${recoHtml()}</div>` : shareHtml()}
     ${nextButtons()}
   </div>`;
 }
@@ -3404,7 +3533,9 @@ function bind() {
   on('prem', () => { showPremise = !showPremise; render(); });
   on('revStop', stopReview);
   on('ryoStop', () => { window.scrollTo(0, 0); newPuzzle(); });
-  on('ryoList', showRyomon);
+  on('ryoList', () => showRyomon());
+  on('recoBtn', toggleReco);
+  if (document.getElementById('recoBtn')) warmReco();
   document.querySelectorAll('[data-card]').forEach(el => el.onclick = () => { const s = el.dataset.card; showCard = showCard === s ? -1 : s; render(); });
   document.querySelectorAll('[data-cand]').forEach(el => el.onclick = () => { const s = 'c' + el.dataset.cand; showCard = showCard === s ? -1 : s; render(); });
   // 能力名（キーワード）をタップすると説明を出す（攻撃の選択は切り替えない）
@@ -3543,7 +3674,7 @@ function showTutorial(i) {
 }
 document.getElementById('reset').onclick = () => { MODES.forEach(m => LEVELS.forEach(l => { stats[m][l] = emptyStats(); })); store.set('cd_stats3', stats); renderScore(); toast('成績をリセットしました（連続正解の自己ベストは残ります）'); };
 document.getElementById('revBtn').onclick = startReview;
-document.getElementById('ryoBtn').onclick = showRyomon;
+document.getElementById('ryoBtn').onclick = () => showRyomon();
 document.getElementById('statBtn').onclick = showStats;
 document.getElementById('recBtn').onclick = () => showRanking(false);
 document.getElementById('cardBtn').onclick = showCards;
