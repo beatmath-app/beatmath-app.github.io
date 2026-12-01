@@ -63,4 +63,21 @@ const R = (board, life, hand, lands, hc, tapped = 0) => E.rootOptions(board, lif
   ok(same(U.makeVanilla(board, 6).rootOptions(st)), '基本エンジン（埋め込み）：飛行先制3点＋2/2の攻撃は、絆魂ブロックされてもこのターンに勝ち');
   ok(same(require('../engine.js').makeSolver(board, 6).rootOptions(st)), '基本エンジン（engine.js）：同上');
   ok(same(E.rootOptions(board, [20, 3], [[], []], [0, 0], 0, 6, 99, []).opts), 'インスタント用エンジン：同上'); }
+// --- 同じ局面のくり返し（攻撃があっても、何も変わらずに同じ局面に戻ったら決着つかず） ---
+{ const board = { me: [{ p: 1, t: 3, vg: true }], op: [{ p: 1, t: 3, vg: true }] };   // 警戒の1/3同士：攻撃してもブロックされて何も起きない
+  const st = { a: [1, 1], life: [5, 5], turn: 0, tapped: 0 };
+  const s1 = require('../engine.js').makeSolver(board, 20); s1.rootOptions(st);
+  ok(!s1.capped(), 'くり返し：警戒の1/3同士の無意味な攻撃は読みの上限に当たらず決着つかずになる（engine.js）');
+  const r = E.rootOptions(board, [5, 5], [[], []], [0, 0], 0, 20, 99, []);
+  ok(!r.solver.capped() && r.opts.every(o => o.value === 0), 'くり返し：インスタント用エンジンでも同じ（評価は五分）');
+  const lineEv = r.opts.find(o => o.attackers.length).line;
+  ok(lineEv[lineEv.length - 1].t === 'loop', 'くり返し：読み筋はくり返しで終わる'); }
+{ U.setNoVanilla(true);
+  const board = { me: [{ p: 2, t: 3, vg: true }, { p: 2, t: 2 }], op: [{ p: 1, t: 3 }, { p: 2, t: 3 }] };   // 相手が1/3で攻撃し続けても何も起きない
+  const st = { a: [3, 3], life: [2, 4], turn: 0, tapped: 1 };
+  const s1 = U.makeVanilla(board, 40), o1 = s1.rootOptions(st);
+  const r = E.rootOptions(board, [2, 4], [[], []], [0, 0], 1, 40, 99, []);
+  const v = (os, k) => os.find(o => o.attackers.join() === k).value;
+  ok(!s1.capped() && !r.solver.capped() && v(o1, '0,1') === v(r.opts, '0,1'), 'くり返し：相手の無意味な攻撃のくり返しも読み切れて、両エンジンが一致');
+  U.setNoVanilla(false); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

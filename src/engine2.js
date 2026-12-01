@@ -155,6 +155,10 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
   const memoX = new Map();   // 限界にも手順にも依存しない値（手数なしのキー、勝敗は相対手数で保存）
   let capHit = false;       // 読みの深さの限界に当たったか
   let nodes = 0;
+  // 同じ局面のくり返し：読んでいる手順の中の、各手番の開始局面（キー → その手数）。同じ局面がまた出たら、攻撃の有無に関係なく
+  // 決着つかず（同じ局面では同じ判断をする前提なので、ずっとくり返す）。くり返しの間は生死もライフも変わらないので、
+  // 決着つかずの値（盤面の評価）は、くり返さずに読み進めた場合と同じ。読んだ結果はふつうに記録して使い回す
+  const path = new Map();
   const skey = st => st.a[0] + ',' + st.a[1] + ',' + st.life[0] + ',' + st.life[1] + ',' + st.turn + ',' + st.tapped;
   const toRel = (v, p) => v >= 900 ? v + p : v <= -900 ? v - p : v;
   const fromRel = (v, p) => v >= 900 ? v - p : v <= -900 ? v + p : v;
@@ -281,7 +285,13 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
   function value(st, ply, alpha = -Infinity, beta = Infinity) {
     if (st.life[1] <= 0) return WIN - ply + endBonus1(st, true);
     if (st.life[0] <= 0) return -WIN + ply + endBonus1(st, false);
+    const sk = skey(st);
+    if (path.has(sk)) return heuristic(st);   // 同じ局面のくり返し → 決着つかず
     if (ply >= maxPly) { capHit = true; return heuristic(st); }
+    path.set(sk, ply);
+    try { return valueIn(st, ply, alpha, beta); } finally { path.delete(sk); }
+  }
+  function valueIn(st, ply, alpha, beta) {
     const maxer = st.turn === 0;
     let best = st.pp ? heuristic(st) : attackValue(st, ply, [], alpha, beta);
     let a = alpha, b = beta;
@@ -350,19 +360,27 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
   }
 
   // 読み筋（解説用）。深く読むと時間がかかることがあるので budgetMs で打ち切り、最後の手に cut を付ける
-  function line(st, ply, attackers, limit = 12, budgetMs = 2000) {
+  // seeds: [[局面キー, 手数]] この局面より前の手番の開始局面（くり返しの判定用。インスタント用エンジンから引き継ぐとき）
+  function line(st, ply, attackers, limit = 12, budgetMs = 2000, seeds = []) {
     const saved = deadline;
     deadline = Date.now() + budgetMs;
     const steps = [];
+    path.clear(); for (const [k, p] of seeds) path.set(k, p);
     try { lineInner(st, ply, attackers, limit, steps); }
     catch (e) { if (e !== ABORT) throw e; if (steps.length) steps[steps.length - 1].cut = true; capHit = false; }
-    finally { deadline = saved; }
+    finally { deadline = saved; path.clear(); }
     return steps;
   }
   function lineInner(st, ply, attackers, limit, steps) {
     let cur = st, p = ply, atk = attackers;
     while (steps.length < limit) {
-      if (cur.life[0] <= 0 || cur.life[1] <= 0 || p >= maxPly) break;
+      if (cur.life[0] <= 0 || cur.life[1] <= 0) break;
+      if (path.has(skey(cur))) {   // 同じ局面のくり返し → 決着つかず
+        steps.push({ side: cur.turn, attackers: [], blocks: [], dmg: 0, deadAtt: 0, deadDef: 0, gainAbs: [0, 0], life: cur.life.slice(), value: heuristic(cur), loop: true, rep: true });
+        break;
+      }
+      if (p >= maxPly) break;
+      path.set(skey(cur), p);
       if (!atk) {
         const maxer = cur.turn === 0;
         let best = maxer ? -Infinity : Infinity, bestA = [];
@@ -396,7 +414,9 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
   }
 
   function rootOptions(st) {
-    return attackSubsets(st).map(a => ({ attackers: a, value: attackValue(st, 0, a) }));
+    path.clear(); path.set(skey(st), 0);   // 最初の局面に戻るのもくり返し（最初の「攻撃しない」も同じ判断として数える）
+    try { return attackSubsets(st).map(a => ({ attackers: a, value: attackValue(st, 0, a) })); }
+    finally { path.clear(); }
   }
 
   // 読みの深さを変える（手数に依存しない memoX はそのまま使い回す）
@@ -405,7 +425,13 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
     capHit = false;
   }
   // 外から1局面だけ評価：値と、深さの限界に当たったか
-  function top(st, ply) { capHit = false; const v = value(st, ply); return { v, capped: capHit }; }
+  // seeds: line と同じ
+  function top(st, ply, seeds = []) {
+    capHit = false;
+    path.clear(); for (const [k, p] of seeds) path.set(k, p);
+    try { const v = value(st, ply); return { v, capped: capHit }; }
+    finally { path.clear(); }
+  }
   return { value, top, attackValue, rootOptions, line, setDepth, capped: () => capHit, stats: () => ({ nodes, memo: memo.size, memoX: memoX.size }) };
 }
 
@@ -458,7 +484,7 @@ function cloneCr(c) {
 function clone(s) {
   return {
     ply: s.ply, act: s.act, life: s.life.slice(), hand: [s.hand[0].slice(), s.hand[1].slice()], lands: s.lands, mana: s.mana.slice(), phase: s.phase,
-    quiet: s.quiet, pp: s.pp,
+    quiet: s.quiet, pp: s.pp, tkey: s.tkey,
     cr: [s.cr[0].map(cloneCr), s.cr[1].map(cloneCr)],
     atk: s.atk, blk: s.blk ? s.blk.slice() : null,
     win: s.win ? { prio: s.win.prio, passes: s.win.passes, stack: s.win.stack.map(x => ({ c: x.c, by: x.by, tg: x.tg.slice(), kick: x.kick })) } : null,
@@ -706,8 +732,28 @@ function endTurn(s, ev) {
   s.mana[s.act] = s.lands[s.act];                                      // 土地もアンタップ
   s.atk = 0; s.blk = null; s.win = null;
   s.phase = 'w1'; // 戦闘前メイン（速攻クリーチャー用）。戦闘前のインスタントは「前のターンの終了時(w4)」に統合
+  s.tkey = turnKey(s);
   ev.push({ t: 'turn', act: s.act });
 }
+// 同じ局面のくり返し：読んでいる手順の中の、各手番の開始局面（キー → その手数）。同じ局面がまた出たら、攻撃や呪文の有無に関係なく
+// 決着つかず（同じ局面では同じ判断をする前提なので、ずっとくり返す）。くり返しの間は生死・ライフ・手札も変わらないので、
+// 決着つかずの値（盤面の評価）は、くり返さずに読み進めた場合と同じ。読んだ結果はふつうに記録して使い回す。
+// repV は手札のない局面だけを基本用エンジンのキーで持つ（基本用エンジンに切り替えた先でのくり返しの判定用）
+function turnKey(s) {
+  let k = s.act + '|' + s.life[0] + ',' + s.life[1] + '|' + s.hand[0].join('.') + ',' + s.hand[1].join('.') + '|' + s.mana[0] + ',' + s.mana[1] + '|';
+  for (const side of [0, 1]) for (const c of s.cr[side]) k += c.alive ? (c.tap ? 'T' : 'U') + (c.sick ? 's' : '') + c.ctr + ';' : 'x;';
+  return k;
+}
+const repPath = new Map(), repV = new Map();
+function vKey(s) { const v = vanillaState(s); return v.a[0] + ',' + v.a[1] + ',' + v.life[0] + ',' + v.life[1] + ',' + v.turn + ',' + v.tapped; }
+function repPush(s) {
+  if (s.tkey === undefined || repPath.has(s.tkey)) return false;
+  repPath.set(s.tkey, s.ply);
+  if (handCount(s) === 0) repV.set(vKey(s), s.ply);
+  return true;
+}
+function repPop(s) { repPath.delete(s.tkey); if (handCount(s) === 0) repV.delete(vKey(s)); }
+function repClear() { repPath.clear(); repV.clear(); }
 
 function openWindow(s, phase) { s.phase = phase; s.win = { prio: s.act, passes: 0, stack: [] }; }
 
@@ -747,6 +793,10 @@ function advance(s, ev, maxPly) {
     const tv = terminal(s);
     if (tv !== null) { s.val = tv; return s; }
     if (s.loopDraw) { s.val = heuristic(s); s.stalemate = true; return s; }
+    if (s.phase === 'w1' && !s.win && s.tkey !== undefined) {   // 手番の開始：同じ局面のくり返しなら決着つかず
+      const rp = repPath.get(s.tkey);
+      if (rp !== undefined && rp < s.ply) { s.val = heuristic(s); s.stalemate = true; s.rep = true; return s; }
+    }
     if (s.ply >= maxPly) { s.val = heuristic(s); s.leaf = true; return s; }
     switch (s.phase) {
       case 'w1': case 'w2': case 'w3': case 'w4': {
@@ -808,7 +858,7 @@ function vanillaValue(s, maxPly) {
   const bk = JSON.stringify(sides) + maxPly;
   let solver = vanillaCache.get(bk);
   if (!solver) { solver = makeVanilla({ me: sides[0], op: sides[1] }, maxPly); vanillaCache.set(bk, solver); if (vanillaCache.size > 2000) vanillaCache.clear(); }
-  const r = solver.top(vanillaState(s), s.ply);
+  const r = solver.top(vanillaState(s), s.ply, [...repV]);
   s.vcap = r.capped;
   const v = r.v;
   if (v >= 900) return v + 1;
@@ -951,15 +1001,18 @@ function makeSolver(maxPly, tp) {
     const sCap = capHit;
     capHit = false;
     const maxer = s.dec === 0;
-    const ch = childThunks(s, maxPly);   // 局面は読む直前に作る
-    if (has && eb < ch.length) { const t = ch[eb]; ch[eb] = ch[0]; ch[0] = t; }
-    let a = alpha, b = beta, best = maxer ? -Infinity : Infinity, bi = 0;
-    for (let j = 0; j < ch.length; j++) {
-      const v = search(ch[j]().s, a, b);
-      if (maxer ? v > best : v < best) { best = v; bi = j; }
-      if (maxer) { if (best > a) a = best; } else { if (best < b) b = best; }
-      if (a >= b) break;
-    }
+    const reg = repPush(s);   // この手番の開始局面を読み筋に加える（同じ手番の続きの局面ではもう入っている）
+    let a = alpha, b = beta, best = maxer ? -Infinity : Infinity, bi = 0, ch;
+    try {
+      ch = childThunks(s, maxPly);   // 局面は読む直前に作る
+      if (has && eb < ch.length) { const t = ch[eb]; ch[eb] = ch[0]; ch[0] = t; }
+      for (let j = 0; j < ch.length; j++) {
+        const v = search(ch[j]().s, a, b);
+        if (maxer ? v > best : v < best) { best = v; bi = j; }
+        if (maxer) { if (best > a) a = best; } else { if (best < b) b = best; }
+        if (a >= b) break;
+      }
+    } finally { if (reg) repPop(s); }
     const myCap = capHit;
     capHit = sCap || myCap;
     const f = best <= alpha ? 2 : best >= beta ? 1 : 0;
@@ -1001,7 +1054,8 @@ function makeSolver(maxPly, tp) {
     let cur = s;
     for (let n = 0; n < limit; n++) {
       if (cur.vanilla) { if (cur.approx) evs.push({ t: 'approx' }); evs.push(...vanillaLine(cur, maxPly)); break; }
-      if (cur.val !== undefined) { evs.push({ t: cur.leaf ? 'horizon' : cur.stalemate ? 'loop' : 'end', val: cur.val }); break; }
+      if (cur.val !== undefined) { evs.push(cur.rep ? { t: 'loop', rep: true, val: cur.val } : { t: cur.leaf ? 'horizon' : cur.stalemate ? 'loop' : 'end', val: cur.val }); break; }
+      repPush(cur);   // 読み筋の手番の開始局面（くり返しの判定用）
       const ch = children(cur, maxPly);
       const maxer = cur.dec === 0;
       const vals = ch.map(c => search(c.s));
@@ -1025,7 +1079,7 @@ function makeSolver(maxPly, tp) {
 function vanillaLine(s, maxPly) {
   const sides = vanillaSides(s);
   const solver = makeVanilla({ me: sides[0], op: sides[1] }, maxPly);
-  const steps = solver.line(vanillaState(s), s.ply, null, 40);
+  const steps = solver.line(vanillaState(s), s.ply, null, 40, 2000, [...repV]);
   return v1StepsToEvents(steps, true);
 }
 function v1StepsToEvents(steps, firstHasNoTurn) {
@@ -1034,6 +1088,7 @@ function v1StepsToEvents(steps, firstHasNoTurn) {
   for (const x of steps) {
     if (!first || !firstHasNoTurn) { if (!first) evs.push({ t: 'turn', act: x.side }); }
     first = false;
+    if (x.rep) { evs.push({ t: 'loop', rep: true }); return evs; }   // 同じ局面のくり返し
     const mask = x.attackers.reduce((m, i) => m | 1 << i, 0);
     evs.push({ t: 'atk', side: x.side, mask });
     if (mask) {
@@ -1080,6 +1135,7 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
   const depths = budgetMs ? DEPTHS2.filter(d => d < maxPly).concat([maxPly]) : [maxPly];
   const solver = makeSolver(depths[0], tp);
   const s0 = initialState(board, life, hand, lands, tappedOp);
+  s0.tkey = turnKey(s0);   // 最初の局面に戻るのもくり返し（最初の「攻撃しない」も同じ判断として数える）
   const variants = [{ cast: null, s: s0, pre: [] }];
   for (const id of new Set(s0.hand[0])) {
     const H = HC[id];
@@ -1090,7 +1146,8 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
     const c = s1.cr[0][H.slot]; c.alive = true; c.inHand = false; c.sick = true;
     variants.push({ cast: id, s: s1, pre: [{ t: 'cast', by: 0, c: id, tg: [] }, { t: 'resolve', by: 0, c: id }, { t: 'enter', side: 0, i: H.slot }] });
   }
-  const evalAll = d => {
+  const evalAll = d => { repClear(); repPush(s0); try { return evalAllIn(d); } finally { repClear(); } };
+  const evalAllIn = d => {
     const opts = [];
     for (const vt of variants) {
       const pre = [];
@@ -1127,7 +1184,8 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
   const lineOf = key => {
     const x = src.get(key);
     setHandCreatures(board, hc); solver.setDepth(res.depth);   // 別の問題を解いた後でも、この問題の設定に戻す
-    return x.pre.concat(x.ch.ev, solver.line(x.ch.s));
+    repClear(); repPush(s0);
+    try { return x.pre.concat(x.ch.ev, solver.line(x.ch.s)); } finally { repClear(); }
   };
   if (!lazy) for (const o of opts) o.line = lineOf(optKey(o));
   return { opts, solver, maxPly: res.depth, lineOf };
