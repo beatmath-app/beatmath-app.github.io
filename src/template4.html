@@ -1192,6 +1192,36 @@ function lineSection(title, inner) {
   return `<div class="sec-title tog" id="lineSec"><span class="lbl">📜 展開：${title}</span><span class="arrow">${lineOpen ? '▲ 閉じる' : '▼ 開く'}</span></div>
     ${lineOpen ? inner : ''}`;
 }
+// 最善手の表示：最善の展開（自分の最初のターン）で唱える呪文と攻撃まで書く。
+// 唱える呪文・対象・攻撃が同じで、唱えるタイミング（攻撃の前／戦闘中）だけが違う最善手は1つにまとめる
+function bestsLabel(bests) {
+  const P = puzzle;
+  const plan = o => {
+    if (P.mode === 'read' || !o.line) return null;
+    const pre = [], mid = []; let atk = null;
+    for (const e of o.line) {
+      if (e.t === 'turn') break;
+      if (e.t === 'atk' && e.side === 0) atk = [0, 1, 2, 3, 4, 5].filter(i => e.mask >> i & 1);
+      if (e.t === 'cast' && e.by === 0) (atk ? mid : pre).push(e);
+    }
+    return { pre, mid, atk: atk || [] };
+  };
+  const ps = bests.map(plan);
+  if (ps.some(x => !x)) return bests.map(optLabel).join('　または　');
+  const nameOf = e => isCre(e.c) ? `${NM[0][slotOf(e.c)]}を唱えて` : `${cname(e.c)}${e.kick ? '（キッカー）' : ''}${e.tg.length ? ' → ' + tgsLabel(e.tg) : ''}`;
+  const key = x => x.atk.join() + '|' + x.pre.concat(x.mid).map(nameOf).sort().join('|');
+  const groups = [];
+  ps.forEach(x => { const g = groups.find(g => key(g[0]) === key(x)); if (g) g.push(x); else groups.push([x]); });
+  const one = x => x.pre.map(e => isCre(e.c) ? nameOf(e) + ' ' : `${nameOf(e)} を先打ちして `).join('') + atkLabel(x.atk) + (x.mid.length ? `、戦闘中に${x.mid.map(nameOf).join('・')}` : '');
+  return groups.map(g => {
+    const tm = x => x.pre.map(nameOf).sort().join('|');
+    if (new Set(g.map(tm)).size === 1) return one(g[0]);
+    // タイミングだけが違う：どの最善手でも同じタイミングの呪文はそのまま、違う呪文は「前でも後でもよい」
+    const x = g[0], all = x.pre.concat(x.mid);
+    const free = all.filter(e => !g.every(y => y.pre.some(f => nameOf(f) === nameOf(e)) === x.pre.some(f => nameOf(f) === nameOf(e))));
+    return all.map(nameOf).join('＋') + ' ＋ ' + atkLabel(x.atk) + `（${free.map(e => cname(e.c)).join('・')}は攻撃の前でも後でもよい）`;
+  }).join('　または　');
+}
 function resultHtml() {
   const P = puzzle;
   const mine = [...sel].sort((a, b) => a - b);
@@ -1206,7 +1236,7 @@ function resultHtml() {
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
       <div class="small">あなた：${optLabel(you)} → <b>${outLabel(you.c)}${sameTurnWorse(you, bests[0]) ? '（盤面で損）' : ''}</b><br>
-      AI：${bests.map(optLabel).join(' / ')} → <b>${outLabel(bests[0].c)}</b></div></div>
+      AI：${bestsLabel(bests)} → <b>${outLabel(bests[0].c)}</b></div></div>
     <div class="hint">${insight(you, bests)}</div>
     <div class="sec-title">🧮 全攻撃パターンの評価 <span style="font-size:11px;color:var(--sub);font-weight:700">（タップで展開を表示）</span></div>
     <div class="opts">${sorted.map(o => {
@@ -1261,7 +1291,7 @@ function readResultHtml() {
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
       <div class="small">あなた：${optLabel(you)} → <b>勝率 ${pct(you.ev)}</b><br>
-      AI：${bests.map(optLabel).join(' / ')} → <b>勝率 ${pct(top.ev)}</b></div></div>
+      AI：${bestsLabel(bests)} → <b>勝率 ${pct(top.ev)}</b></div></div>
     <div class="hint">${hint}</div>
     <div class="sec-title">🧮 場合分け <span style="font-size:11px;color:var(--sub);font-weight:700">（マスをタップで展開を表示）</span></div>
     <table class="mtx"><thead><tr><th style="text-align:left">攻撃</th>${P.scen.map(h => `<th>${h ? cshort(h) : '基本土地'}</th>`).join('')}<th>勝率</th></tr></thead>
@@ -1368,9 +1398,9 @@ function puzzleText(withAnswer) {
     const bests = P.opts.filter(o => o.grade === 'best');
     if (P.mode === 'read') {
       const top = bests.slice().sort((a, b) => b.ev - a.ev)[0];
-      L.push('', `A. ${bests.map(optLabel).join(' / ')}（勝率${pct(top.ev)}）`);
+      L.push('', `A. ${bestsLabel(bests)}（勝率${pct(top.ev)}）`);
       L.push(`　${caseSummary(top).replace(/<[^>]+>/g, '')}`);
-    } else L.push('', `A. ${bests.map(optLabel).join(' / ')} → ${outLabel(bests[0].c)}`);
+    } else L.push('', `A. ${bestsLabel(bests)} → ${outLabel(bests[0].c)}`);
   }
   L.push(`${ART_URL}#${P.id}`);
   return L.join('\n');
