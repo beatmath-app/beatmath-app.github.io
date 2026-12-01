@@ -174,14 +174,15 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
   }
 
   // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：自分のクリーチャー数 − 相手のクリーチャー数。
-  // 大きさとライフは見ない（相討ちは損にしない）。1/1024 単位の端数
+  // まず数の差（1つ＝32）、同じならライフ（1点＝1、0〜31点）。大きさは見ない（相討ちは損にしない）。1/1024 単位の端数（engine.js と同じ）
   function endBonus1(st, iWin) {
     let v = 0;
     for (const side of [0, 1]) {
       const cs = sides[side], sg = side === 0 ? 1 : -1;
       for (let i = 0; i < cs.length; i++) if (st.a[side] >> i & 1) v += sg;
     }
-    return v / 1024;
+    const cl = x => Math.max(0, Math.min(31, x));
+    return Math.max(-400, Math.min(400, 32 * v + cl(st.life[0]) - cl(st.life[1]))) / 1024;
   }
 
   function key(st, ply) {
@@ -782,7 +783,8 @@ function nextPhase(s, ev) {
 }
 
 // 決着した時点の盤面の良さ（同じターンの勝ち・負けを比べる用）：（自分のクリーチャー数 − 相手のクリーチャー数）＋（自分の手札 − 相手の手札）。
-// クリーチャーの大きさとライフは見ない（相討ちは損にしない）。1/1024 単位の端数にして評価値に足す
+// 決着した時点の良さ：まず「クリーチャー＋手札の数の差」、それが同じならライフ（勝ちなら自分の残りライフ、負けなら相手の残りライフの少なさ）。
+// クリーチャーの大きさは見ない（相討ちは損にしない）。数の差1つ＝32、ライフ1点＝1（0〜31点）の 1/1024 単位の端数にして評価値に足す
 // （|端数| < 0.4 なので、何ターン目の決着かは変わらない。2進の端数なので計算の誤差も出ない）
 function endBonus(s, iWin) {
   let v = 0;
@@ -791,7 +793,8 @@ function endBonus(s, iWin) {
     for (const c of s.cr[side]) if (c.alive) v += sg;
     v += sg * s.hand[side].length;
   }
-  return Math.max(-400, Math.min(400, v)) / 1024;
+  const cl = x => Math.max(0, Math.min(31, x));
+  return Math.max(-400, Math.min(400, 32 * v + cl(s.life[0]) - cl(s.life[1]))) / 1024;
 }
 function terminal(s) {
   if (s.life[1] <= 0) return WIN - s.ply + endBonus(s, true);
@@ -819,7 +822,7 @@ function advance(s, ev, maxPly) {
           if (s.phase === 'w1' && vanillaHook && !disableVanilla && s.ply > 0 && (handCount(s) === 0 || s.ply >= trickPly)) {
             let v = vanillaHook(s);
             const hd = s.hand[0].length - s.hand[1].length;
-            v += Math.abs(v) < 900 ? 12 * hd : hd / 1024;   // 決着する場合は、決着時の比べ方（数の差）にそろえる
+            v += Math.abs(v) < 900 ? 12 * hd : 32 * hd / 1024;   // 決着する場合は、決着時の比べ方（数の差1つ＝32/1024）にそろえる
             s.val = v; s.vanilla = true; s.approx = handCount(s) > 0; return s;
           }
           openWindow(s, s.phase);
