@@ -71,6 +71,37 @@ service cloud.firestore {
         && request.resource.data.ts == request.time;
       allow delete: if false;
     }
+    // シリアルNo.（称号の到達順の番号）
+    // serials/<称号ID> の n が発行済みの数、serials/<称号ID>/holders/<ユーザーID> の no がその人の番号。
+    // 番号をもらえるのは、Googleでログインした本人で、ランキングの記録（どれかのモード）が称号の条件に届いている人だけ。
+    // 1人1回だけで、「数を1増やす」と「その番号の持ち主を作る」を同じトランザクションで行う（番号の重複・飛びを防ぐ）
+    function serialNeed(tid) { return tid == 't1000' ? 1000 : 100000; }
+    function reachedRank(uid, n) {
+      let r = get(/databases/$(database)/documents/ranking/$(uid)).data;
+      return r.basic >= n || r.fdn >= n || r.read >= n;
+    }
+    function holderPath(tid) { return /databases/$(database)/documents/serials/$(tid)/holders/$(request.auth.uid); }
+    function newHolder(tid, n) {
+      return request.auth != null && !exists(holderPath(tid)) && existsAfter(holderPath(tid)) && getAfter(holderPath(tid)).data.no == n;
+    }
+    match /serials/{tid} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1 && newHolder(tid, 1);
+      allow update: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1
+        && newHolder(tid, request.resource.data.n);
+      allow delete: if false;
+      match /holders/{uid} {
+        allow get: if true;
+        allow list: if false;
+        allow create: if isGoogleUser(uid) && reachedRank(uid, serialNeed(tid))
+          && request.resource.data.keys().hasOnly(['no', 'ts']) && request.resource.data.keys().hasAll(['no', 'ts'])
+          && request.resource.data.ts == request.time
+          && request.resource.data.no == getAfter(/databases/$(database)/documents/serials/$(tid)).data.n;
+        allow update, delete: if false;   // 番号の取り消しはオーナーがFirebaseコンソールから行う
+      }
+    }
+
     // 推薦の一覧（全問題の票をまとめて読む）は管理者だけ
     match /{path=**}/votes/{uid} {
       allow read: if isAdmin();

@@ -124,6 +124,32 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       return [...m.values()];
     },
   };
+  // シリアルNo.：serials/<称号ID> の n が発行済みの数、serials/<称号ID>/holders/<ユーザーID> の no がその人の番号。
+  // 番号は到達順（先にもらった人から 1, 2, 3…）。ランキングの記録が条件に届いていないと、ルールで断られて null を返す
+  window.__serial = {
+    async claim(tid) {
+      const b = await start();
+      const u = b.auth.currentUser;
+      if (!u || !/^t[0-9]{1,5}$/.test(tid)) return null;
+      const cRef = b.fs.doc(b.db, 'serials', tid), hRef = b.fs.doc(b.db, 'serials', tid, 'holders', u.uid);
+      try {
+        const h = await b.fs.getDoc(hRef);
+        if (h.exists()) return h.data().no || null;
+        return await b.fs.runTransaction(b.db, async t => {
+          const hs = await t.get(hRef);
+          if (hs.exists()) return hs.data().no || null;
+          const cs = await t.get(cRef);
+          const n = (cs.exists() ? cs.data().n || 0 : 0) + 1;
+          t.set(cRef, { n });
+          t.set(hRef, { no: n, ts: b.fs.serverTimestamp() });
+          return n;
+        });
+      } catch (e) {
+        if (e && e.code === 'permission-denied') return null;
+        throw toErr(e);
+      }
+    },
+  };
   window.__setClaude({
     use: async (name) => {
       let b;
