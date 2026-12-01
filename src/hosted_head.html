@@ -36,16 +36,57 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
     await new Promise(res => { const u = authm.onAuthStateChanged(auth, () => { u(); res(); }); }); // 前回のログイン状態を復元
     return { auth, authm, db: fs.getFirestore(app), fs };
   })());
+  // 管理者か（Firestore の admins/<ユーザーID> があるか）。分かったら手元に覚え、次回からは良問集を開いたときに確かめる
+  let adminP = null;
+  const checkAdmin = async (b) => {
+    const u = b.auth.currentUser;
+    let ok = false;
+    if (u) { try { ok = (await b.fs.getDoc(b.fs.doc(b.db, 'admins', u.uid))).exists(); } catch (e) { ok = false; } }
+    try { ok ? localStorage.setItem('cd_admin', '1') : localStorage.removeItem('cd_admin'); } catch (e) {}
+    return ok;
+  };
   const toErr = e => ({ code: e && (e.code === 'unavailable' || e.code === 'permission-denied') ? e.code : 'invalid_argument', message: String(e && e.message || e) });
   window.__auth = {
     async signIn() {
       const b = await start();
       const p = new b.authm.GoogleAuthProvider();
       p.setCustomParameters({ prompt: 'select_account' });
-      return (await b.authm.signInWithPopup(b.auth, p)).user;
+      const u = (await b.authm.signInWithPopup(b.auth, p)).user;
+      adminP = checkAdmin(b);
+      return u;
     },
-    async signOut() { const b = await start(); await b.authm.signOut(b.auth); },
+    async signOut() { const b = await start(); await b.authm.signOut(b.auth); adminP = null; try { localStorage.removeItem('cd_admin'); } catch (e) {} },
     async current() { const b = await start(); const u = b.auth.currentUser; return u ? { uid: u.uid, name: u.displayName || '' } : null; },
+  };
+  // 良問への推薦：recos/<問題ID>/votes/<ユーザーID>（1人1問1票）。一覧（集計）は管理者だけが読める
+  window.__reco = {
+    async signedIn() { const b = await start(); return !!b.auth.currentUser; },
+    async vote(pid, on) {
+      const b = await start();
+      let u = b.auth.currentUser;
+      if (!u) u = await window.__auth.signIn();
+      const ref = b.fs.doc(b.db, 'recos', pid, 'votes', u.uid);
+      try { on ? await b.fs.setDoc(ref, { ts: b.fs.serverTimestamp() }) : await b.fs.deleteDoc(ref); }
+      catch (e) { throw toErr(e); }
+    },
+    // Firebase をまだ読み込んでいなくて、管理者と分かっていない人には何もしない（読み取りを増やさない）
+    isAdmin() {
+      let known = false; try { known = localStorage.getItem('cd_admin') === '1'; } catch (e) {}
+      if (!boot && !known) return Promise.resolve(false);
+      return start().then(b => adminP || (adminP = checkAdmin(b)));
+    },
+    async list() {
+      const b = await start();
+      const s = await b.fs.getDocs(b.fs.query(b.fs.collectionGroup(b.db, 'votes'), b.fs.limit(3000)));
+      const m = new Map();
+      s.docs.forEach(d => {
+        const pid = d.ref.parent.parent && d.ref.parent.parent.id; if (!pid) return;
+        const t = d.data().ts, ms = t && t.toMillis ? t.toMillis() : 0;
+        const r = m.get(pid) || { id: pid, n: 0, last: 0 };
+        r.n++; r.last = Math.max(r.last, ms); m.set(pid, r);
+      });
+      return [...m.values()];
+    },
   };
   window.__setClaude({
     use: async (name) => {

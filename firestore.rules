@@ -45,5 +45,26 @@ service cloud.firestore {
         && stepOk(request.resource.data, resource.data);
       allow delete: if false;   // 削除はオーナーがFirebaseコンソールから行う
     }
+
+    // 管理者：admins/<ユーザーID> の文書がある人（Firebaseコンソールで手で作る）
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;   // 自分が管理者かどうかだけ確かめられる
+      allow list, write: if false;
+    }
+
+    // 良問への推薦：recos/<問題ID>/votes/<ユーザーID>。Googleでログインした本人が1問1票だけ入れる／取り消せる
+    match /recos/{pid}/votes/{uid} {
+      allow create: if isGoogleUser(uid) && pid.matches('^q3-[A-Za-z0-9_-]{4,160}$')
+        && request.resource.data.keys().hasOnly(['ts']) && request.resource.data.ts == request.time;
+      allow delete: if isGoogleUser(uid);
+      allow update: if false;
+    }
+    // 推薦の一覧（全問題の票をまとめて読む）は管理者だけ
+    match /{path=**}/votes/{uid} {
+      allow read: if isAdmin();
+    }
   }
 }
