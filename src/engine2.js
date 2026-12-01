@@ -505,17 +505,22 @@ function wardCost(s, by, tg) {
   return w;
 }
 
+const PRE_SPELLS = new Set(['STAB', 'ABRADE', 'DOWNFALL', 'BURST', 'BITE', 'WINGS', 'MOVE', 'REBUKE', 'FLIGHT']);
 function instantOptions(s, by, id, out) {
   const C = CARDS[id], M = s.mana[by], opp = 1 - by;
   const stackEmpty = !s.win || s.win.stack.length === 0;
   const ph = s.phase;
-  if (ph === 'w1' && stackEmpty) return;   // 戦闘前メインの窓は「速攻クリーチャーを唱える」専用
+  // 戦闘前メインの窓：攻撃する側だけが、ブロッカー候補を減らす除去・ダメージ呪文と、攻撃するクリーチャーへの束の間の飛行を唱えられる
+  // （アンタップしたばかりのマナで唱える。ほかの呪文は攻撃宣言の後の窓と同じ結果になるので省く）
+  const pre = ph === 'w1' && stackEmpty;
+  if (pre && (by !== s.act || !PRE_SPELLS.has(id))) return;
   // タイミングの枝刈り（結果が同じになる重複タイミングを除く）
   const trickTime = !stackEmpty || ph === 'w3' || (id === 'FLIGHT' && ph === 'w2');
   const own = [], foe = [];
   s.cr[by].forEach((c, i) => { if (c.alive) own.push(i); });
   s.cr[opp].forEach((c, i) => {
     if (!c.alive || isHex(c)) return;
+    if (pre && c.tap) return;   // 戦闘前：ブロッカー候補（アンタップ）だけ
     if (stackEmpty && ph === 'w2') { if (!(opp === s.act ? (s.atk >> i & 1) : !c.tap)) return; }
     if (stackEmpty && ph === 'w3' && !inCombat(s, opp, i)) return;
     foe.push(i);
@@ -543,6 +548,16 @@ function instantOptions(s, by, id, out) {
       }
     }
   };
+  if (pre && id === 'FLIGHT') {   // 戦闘前：攻撃できる、飛行を持たない自分のクリーチャーに
+    s.cr[by].forEach((c, i) => { if (c.alive && canAttack(c) && !flies(c)) add([[by, i]], C.cost); });
+    for (const r of res) out.push(r);
+    return;
+  }
+  if (pre && id === 'BURST') {   // 戦闘前：クリーチャーだけ（プレイヤーへは後の窓と同じ）
+    for (const i of foe) { const w = s.cr[opp][i].k.wd || 0; const kick = M >= 5 + w; add([[opp, i]], kick ? 5 : 1, kick); }
+    for (const r of res) out.push(r);
+    return;
+  }
   switch (id) {
     case 'GG': case 'SURE': case 'FLIGHT': case 'VEIL':
       if (trickTime) for (const i of own) add([[by, i]], C.cost);
@@ -983,28 +998,32 @@ function makeSolver(maxPly, tp) {
     }
     return cur.val !== undefined && Math.abs(cur.val) >= 900 ? cur.val : heuristic(cur);
   }
+  // 読み筋で、手番の人が選ぶ手（最善。同じ結果なら、そのターンの終わりの盤面の点数が手番の人にとって良いほう）
+  function choose(cur) {
+    const ch = children(cur, maxPly);
+    const maxer = cur.dec === 0;
+    const vals = ch.map(c => search(c.s));
+    const best = maxer ? Math.max(...vals) : Math.min(...vals);
+    const ties = ch.filter((c, j) => vals[j] === best);
+    let pick = ties[0];
+    if (ties.length > 1) {
+      let bs = maxer ? -Infinity : Infinity;
+      for (const c of ties) { const v = settle(c.s); if (maxer ? v > bs : v < bs) { bs = v; pick = c; } }
+    }
+    return pick;
+  }
   function lineInner(s, limit, evs) {
     let cur = s;
     for (let n = 0; n < limit; n++) {
       if (cur.vanilla) { if (cur.approx) evs.push({ t: 'approx' }); evs.push(...vanillaLine(cur, maxPly)); break; }
       if (cur.val !== undefined) { evs.push({ t: cur.leaf ? 'horizon' : cur.stalemate ? 'loop' : 'end', val: cur.val }); break; }
-      const ch = children(cur, maxPly);
-      const maxer = cur.dec === 0;
-      const vals = ch.map(c => search(c.s));
-      const best = maxer ? Math.max(...vals) : Math.min(...vals);
-      const ties = ch.filter((c, j) => vals[j] === best);
-      // 同じ結果になる手が複数あるときは、そのターンの終わりの盤面の点数が手番の人にとって良いほうを表示する
-      let pick = ties[0];
-      if (ties.length > 1) {
-        let bs = maxer ? -Infinity : Infinity;
-        for (const c of ties) { const v = settle(c.s); if (maxer ? v > bs : v < bs) { bs = v; pick = c; } }
-      }
+      const pick = choose(cur);
       evs.push(...pick.ev);
       cur = pick.s;
     }
     return evs;
   }
-  return { search, line, setDepth, capped: () => capHit, resetCap: () => { capHit = false; }, depth: () => maxPly, children: s => children(s, maxPly), stats: () => ({ nodes, memo: memo.size, memoX: memoX.size }) };
+  return { search, line, choose, setDepth, capped: () => capHit, resetCap: () => { capHit = false; }, depth: () => maxPly, children: s => children(s, maxPly), stats: () => ({ nodes, memo: memo.size, memoX: memoX.size }) };
 }
 
 // 基本用エンジンで続きの展開を作り、イベント形式に変換
@@ -1061,6 +1080,51 @@ function initialState(board, life, hand, lands, tappedOp) {
 // ルート：自分のターンの攻撃宣言（速攻クリーチャーを戦闘前に唱えるかどうかも含む）
 // budgetMs を指定すると、maxPly まで時間の許すかぎり深く読み直す（最初の深さ BASE_PLY は必ず読み切る）
 const BASE_PLY = 10, DEPTHS2 = [10, 20, 30, 40, 60];
+// 問題の最初の局面（戦闘開始時）で唱えられる呪文ごとに、唱えた直後（相手が対応できる）の局面を作る
+function preCastStates(s0) {
+  const sw = clone(s0); sw.phase = 'w1'; sw.win = { prio: 0, passes: 0, stack: [] };
+  const po = []; for (const id of new Set(sw.hand[0])) if (!isCreatureCard(id)) instantOptions(sw, 0, id, po);
+  return po.map(o => {
+    const s2 = clone(sw);
+    s2.hand[0].splice(s2.hand[0].indexOf(o.card), 1); s2.mana[0] -= o.cost;
+    s2.win.stack.push({ c: o.card, by: 0, tg: o.tg, kick: !!o.kick }); s2.win.prio = 1; s2.win.passes = 1; s2.quiet = false;
+    return { pre: { card: o.card, tg: o.tg, kick: !!o.kick }, s: s2, ev: [{ t: 'cast', by: 0, c: o.card, tg: o.tg, kick: !!o.kick, resp: false }] };
+  });
+}
+const samePre = (a, b) => a && b && a.card === b.card && JSON.stringify(a.tg) === JSON.stringify(b.tg) && !!a.kick === !!b.kick;
+// 2段階の2段目：戦闘開始時に pre を唱えた後、相手の最善の対応を追って、自分の攻撃宣言の直前まで進める。
+// その局面での攻撃の候補と評価を返す（自分の追加の対応はしない＝パスして進める）
+function afterPre(board, life, hand, lands, tappedOp, hc, pre, maxPly) {
+  setHandCreatures(board, hc);
+  const solver = makeSolver(maxPly); solver.setDepth(maxPly);
+  const s0 = initialState(board, life, hand, lands, tappedOp);
+  const pv = preCastStates(s0).find(x => samePre(x.pre, pre));
+  if (!pv) return null;
+  const ev = pv.ev.slice();
+  let cur = advance(clone(pv.s), ev, maxPly);
+  for (let n = 0; n < 60 && cur.val === undefined && !(cur.phase === 'atk' && cur.ply === 0); n++) {
+    const ch = solver.choose(cur);   // お互い最善の対応（1段目の値と同じ読み）
+    ev.push(...ch.ev); cur = ch.s;
+  }
+  const snap = {
+    life: cur.life.slice(), mana: cur.mana.slice(), hand: [cur.hand[0].slice(), cur.hand[1].slice()],
+    cr: cur.cr.map(side => side.map(c => ({ alive: c.alive, fs: c.fs, hex: c.hex, tp: c.tp, tt: c.tt, ctr: c.ctr, tap: c.tap, tfly: c.tfly, ind: c.ind, prev: c.prev, dmg: c.dmg }))),
+  };
+  let opts;
+  const kids = cur.val === undefined && cur.phase === 'atk' ? solver.children(cur) : [];
+  if (!kids.length) opts = [{ attackers: [], value: cur.val !== undefined ? cur.val : solver.search(cur), _ch: { ev: [], s: cur } }];
+  else opts = kids.map(ch => {
+    const attackers = []; for (let i = 0; i < 8; i++) if (ch.ev[0].mask >> i & 1) attackers.push(i);
+    return { attackers, value: solver.search(ch.s), _ch: ch };
+  });
+  const lineOf = key => {
+    const o = opts.find(x => x.attackers.join() === key); if (!o) return null;
+    setHandCreatures(board, hc); solver.setDepth(maxPly);
+    return ev.concat(o._ch.ev, solver.line(o._ch.s));
+  };
+  const out = opts.map(o => ({ attackers: o.attackers, value: o.value, c: classify(o.value) }));
+  return { ev, snap, opts: out, lineOf };
+}
 function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetMs = 0, lazy = false) {
   setHandCreatures(board, hc);
   const depths = budgetMs ? DEPTHS2.filter(d => d < maxPly).concat([maxPly]) : [maxPly];
@@ -1076,8 +1140,14 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
     const c = s1.cr[0][H.slot]; c.alive = true; c.inHand = false; c.sick = true;
     variants.push({ cast: id, s: s1, pre: [{ t: 'cast', by: 0, c: id, tg: [] }, { t: 'resolve', by: 0, c: id }, { t: 'enter', side: 0, i: H.slot }] });
   }
+  // 戦闘開始時（攻撃宣言の前）に唱える呪文：唱えた後、相手の対応を見てから攻撃を選ぶ（2段階）。値は、その後の攻撃をAIが最善に選んだもの
+  const preVariants = preCastStates(s0);
   const evalAll = d => {
     const opts = [];
+    for (const pv of preVariants) {
+      const pre = pv.ev.slice(); const st = advance(clone(pv.s), pre, d);
+      opts.push({ cast: null, pre: pv.pre, attackers: null, value: st.val !== undefined ? st.val : solver.search(st), _ch: { ev: pre, s: st }, _pre: [] });
+    }
     for (const vt of variants) {
       const pre = [];
       const st = advance(clone(vt.s), pre, d);
@@ -1162,7 +1232,7 @@ function randHandCreature(side) {
   c.cost = Math.max(1, Math.min(5, Math.ceil((p + t) / 2) + nk));
   return c;
 }
-const optKey = o => (o.cast || '') + ':' + o.attackers.join();
+const optKey = o => (o.cast || '') + ':' + (o.pre ? 'pre:' + o.pre.card + JSON.stringify(o.pre.tg) : o.attackers.join());
 function instCost(id) { return CARDS[id].cost; }
 
 // ---------- 解く（フィルタなし。問題IDからの復元にも使う） ----------
@@ -1201,12 +1271,36 @@ function solveFdn(spec, tp, lazy = false) {
   const bc = gradeOptions(opts);
   const p = {
     mode: 'fdn', level: spec.level, board, life, hand, lands, tapped, hc, maxPly: r.maxPly, best: bc, naiveBest,
-    opts: opts.map(o => ({ cast: o.cast, attackers: o.attackers, value: o.value, grade: o.grade, c: o.c, line: o.line })),
+    opts: opts.map(o => ({ cast: o.cast, pre: o.pre, attackers: o.attackers, value: o.value, grade: o.grade, c: o.c, line: o.line })),
   };
   if (lazy) p.lineFn = r.lineOf;   // 読み筋を後から作る関数（ワーカー内だけで使う）
   return p;
 }
 
+// 先打ちの後、候補ごとの攻撃（キー）を決める：相手の対応が同じ候補どうしは区別できないので、その中で勝率が最大の攻撃
+function pickAfterPre(rs) {
+  const sig = rs.map(r => JSON.stringify(r.ev));
+  const pick = rs.map((r, si) => {
+    const grp = rs.map((_, j) => j).filter(j => sig[j] === sig[si]);
+    let best = null, bs = -Infinity, bv = -Infinity;
+    for (const o of rs[grp[0]].opts) {
+      const k = o.attackers.join();
+      const os = grp.map(j => rs[j].opts.find(x => x.attackers.join() === k));
+      const sc = os.reduce((t, x) => t + scoreOf(x.c), 0), v = os.reduce((t, x) => t + x.value, 0);
+      if (sc > bs || (sc === bs && v > bv)) { best = k; bs = sc; bv = v; }
+    }
+    return best;
+  });
+  // 相手の対応によって最善の攻撃が変わるか：どの対応でも勝率が最大になる攻撃が1つもなければ「変わる」
+  const groups = [...new Set(sig)].map(g => sig.map((x, j) => x === g ? j : -1).filter(j => j >= 0));
+  const bestKeys = groups.map(grp => {
+    const sc = rs[grp[0]].opts.map(o => { const k = o.attackers.join(); return [k, grp.reduce((t, j) => t + scoreOf(rs[j].opts.find(x => x.attackers.join() === k).c), 0)]; });
+    const m = Math.max(...sc.map(x => x[1]));
+    return new Set(sc.filter(x => x[1] === m).map(x => x[0]));
+  });
+  const varies = !bestKeys[0] ? false : [...bestKeys[0]].every(k => bestKeys.some(b => !b.has(k)));
+  return { pick, varies };
+}
 function solveRead(spec, tp, lazy = false) {
   vanillaCache.clear();
   const L = READ_LEVELS[spec.level];
@@ -1227,11 +1321,22 @@ function solveRead(spec, tp, lazy = false) {
     const cells = per.map(opts => { const o = opts.find(x => optKey(x) === k); return { c: o.c, score: scoreOf(o.c), line: o.line }; });
     const ev = cells.reduce((s, c, i) => s + c.score * probs[i] / 100, 0);
     const o0 = per[0].find(o => optKey(o) === k);
-    return { cast: o0.cast, attackers: o0.attackers, cells, ev: Math.round(ev * 1000) / 1000 };
+    return { cast: o0.cast, pre: o0.pre, attackers: o0.attackers, cells, ev: Math.round(ev * 1000) / 1000 };
   });
+  // 先打ち：相手の対応を見た後の攻撃は、同じ対応になる候補の中で勝率が最大の手を選ぶ（相手の手札そのものは分からない）
+  const preRs = new Map();
+  if (!tp) for (const o of options) if (o.pre) {
+    const rs = scen.map(h => afterPre(board, life, [hand[0], h ? [h] : []], lands, tapped, hc, o.pre, depth));
+    const { pick, varies } = pickAfterPre(rs);
+    o.varies = varies;
+    o.cells = rs.map((r, si) => { const a = r.opts.find(x => x.attackers.join() === pick[si]); return { c: a.c, score: scoreOf(a.c) }; });
+    o.ev = Math.round(o.cells.reduce((t, c, i) => t + c.score * probs[i] / 100, 0) * 1000) / 1000;
+    preRs.set(optKey(o), { rs, pick });
+  }
   const maxEv = gradeRead(options);
   const p = { mode: 'read', level: spec.level, board, life, tapped, hand: [hand[0], []], lands, hc, scen, probs, maxPly: depth, maxEv, opts: options };
-  if (lazy) p.lineFn = (key, si) => lineOfs[si](key);
+  if (lazy) p.lineFn = (key, si) => preRs.has(key) ? preRs.get(key).rs[si].lineOf(preRs.get(key).pick[si]) : lineOfs[si](key);
+  else for (const o of options) if (o.pre) { const x = preRs.get(optKey(o)); if (x) o.cells.forEach((c, si) => { c.line = x.rs[si].lineOf(x.pick[si]); }); }
   return p;
 }
 
@@ -1327,7 +1432,7 @@ function fdnOK(p) {
   if (opts.filter(o => o.grade === 'best').length / opts.length > 0.5) return false;
   // 手札を無視した答えが間違いになる問題だけ
   const nb = p.naiveBest.map(a => a.join());
-  return opts.some(o => !o.cast && nb.includes(o.attackers.join()) && o.grade !== 'best');
+  return opts.some(o => !o.cast && o.attackers && nb.includes(o.attackers.join()) && o.grade !== 'best');
 }
 
 function generate(levelName, budgetMs = 20000, lazy = false) {
@@ -1344,7 +1449,7 @@ const READ_LEVELS = {
 };
 function scoreOf(c) { return c.cls === 'win' ? 1 : c.cls === 'loss' ? 0 : 0.5; }
 // どの候補でも一度も勝てない手（決着つかず・負けだけ）は、期待値が高くても正解にしない
-const canWin = o => o.cells.some(c => c.c.cls === 'win');
+const canWin = o => o.cells.some(c => c && c.c.cls === 'win');
 function gradeRead(options) {
   const elig = options.filter(canWin);
   const pool = elig.length ? elig : options;   // どの手も勝てない（古い問題IDの復元だけで起こる）ときは期待値だけで比べる
@@ -1401,7 +1506,9 @@ function readOK(p, scen) {
   if (maxEv < 0.3 || maxEv - minEv < 0.25) return false;
   // 候補ごとに「結果が最善の手」が割れていること（全候補で最善になる手がない）
   const bestSets = scen.map((_, i) => { const m = Math.max(...options.map(o => o.cells[i].score)); return new Set(options.filter(o => o.cells[i].score === m).map(optKey)); });
-  if (options.some(o => bestSets.every(s => s.has(optKey(o))))) return false;
+  // 先打ちは、相手の対応を見た後の攻撃（2段目）で読みが要るので、どの候補でも最善でもよい
+  // ただし、どの候補でも最善の先打ちは、相手の対応によって2段目の最善の攻撃が変わるときだけ（変わらなければ読みが要らない）
+  if (options.some(o => bestSets.every(s => s.has(optKey(o))) && (!o.pre || o.varies === false))) return false;
   return options.filter(o => o.grade === 'best').length / options.length <= 0.5;
 }
 function generateRead(levelName, budgetMs = 30000, lazy = false) {
@@ -1410,4 +1517,35 @@ function generateRead(levelName, budgetMs = 30000, lazy = false) {
   return null;
 }
 
-if (typeof module !== 'undefined') module.exports = { CARDS, CARD_IDS, makeSolver, initialState, advance, rootOptions, WIN, P, T, classify, gradeOptions, generate, generateRead, solveFdn, solveRead, LEVELS, READ_LEVELS, _t: { gradeRead, canWin, resolveSpell, castOptions, combatDamage, sba, clone, newCreature, setHandCreatures, makeVanilla, ccCombat, setNoVanilla: v => { disableVanilla = v; }, readOK, fdnOK } };
+// 2段目（インスタント）：攻撃の候補を採点して返す
+function afterFdn(spec, pre, maxPly) {
+  vanillaCache.clear();
+  const r = afterPre(spec.board, spec.life, spec.hand, spec.lands, spec.tapped, spec.hc || [], pre, maxPly);
+  if (!r) return null;
+  gradeOptions(r.opts);
+  return r;
+}
+// 2段目（読み）：相手の手札の候補ごとに、相手の対応と攻撃の候補を求める（採点は、実際の対応から候補を絞って画面側で行う）
+function afterRead(spec, pre, maxPly) {
+  vanillaCache.clear();
+  return spec.scen.map(h => afterPre(spec.board, spec.life, [spec.hand[0], h ? [h] : []], spec.lands, spec.tapped, spec.hc || [], pre, maxPly));
+}
+// 2段目（読み）の採点：実際の相手の対応と同じ対応になる候補だけで期待値を出す（候補を外すかどうかはプレイヤーが考える）
+function gradeAfterRead(rs, si) {
+  const sig = JSON.stringify(rs[si].ev);
+  const post = rs.map((r, i) => r && JSON.stringify(r.ev) === sig ? i : -1).filter(i => i >= 0);
+  const options = rs[si].opts.map(o0 => {
+    const k = o0.attackers.join();
+    const cells = rs.map((r, i) => {
+      if (!post.includes(i)) return null;
+      gradeOptions(r.opts);
+      const o = r.opts.find(x => x.attackers.join() === k);
+      return { c: o.c, score: scoreOf(o.c) };
+    });
+    const ev = post.reduce((sum, i) => sum + cells[i].score, 0) / post.length;
+    return { attackers: o0.attackers, cells, ev: Math.round(ev * 1000) / 1000 };
+  });
+  const maxEv = gradeRead(options);
+  return { post, opts: options, maxEv };
+}
+if (typeof module !== 'undefined') module.exports = { CARDS, CARD_IDS, makeSolver, initialState, advance, rootOptions, afterFdn, afterRead, gradeAfterRead, samePre, WIN, P, T, classify, gradeOptions, generate, generateRead, solveFdn, solveRead, LEVELS, READ_LEVELS, _t: { gradeRead, canWin, resolveSpell, castOptions, combatDamage, sba, clone, newCreature, setHandCreatures, makeVanilla, ccCombat, setNoVanilla: v => { disableVanilla = v; }, readOK, fdnOK } };
