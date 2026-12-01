@@ -41,14 +41,17 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
     return { auth, authm, db: fs.getFirestore(app), fs };
   })());
   // 管理者か（Firestore の admins/<ユーザーID> があるか）。分かったら手元に覚え、次回からは良問集を開いたときに確かめる
-  let adminP = null;
+  // 「管理者でない」は覚え続けない（あとから admins に登録しても、ページを開き直さずに反映されるように）
+  let adminP = null, adminOk = false, adminAt = 0;
   const checkAdmin = async (b) => {
     const u = b.auth.currentUser;
     let ok = false;
     if (u) { try { ok = (await b.fs.getDoc(b.fs.doc(b.db, 'admins', u.uid))).exists(); } catch (e) { ok = false; } }
     try { ok ? localStorage.setItem('cd_admin', '1') : localStorage.removeItem('cd_admin'); } catch (e) {}
+    adminOk = ok;
     return ok;
   };
+  const recheckAdmin = b => { adminAt = Date.now(); return adminP = checkAdmin(b); };
   const toErr = e => ({ code: e && (e.code === 'unavailable' || e.code === 'permission-denied') ? e.code : 'invalid_argument', message: String(e && e.message || e) });
   window.__auth = {
     async signIn() {
@@ -56,10 +59,10 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
       const p = new b.authm.GoogleAuthProvider();
       p.setCustomParameters({ prompt: 'select_account' });
       const u = (await b.authm.signInWithPopup(b.auth, p)).user;
-      adminP = checkAdmin(b);
+      recheckAdmin(b);
       return u;
     },
-    async signOut() { const b = await start(); await b.authm.signOut(b.auth); adminP = null; try { localStorage.removeItem('cd_admin'); } catch (e) {} },
+    async signOut() { const b = await start(); await b.authm.signOut(b.auth); adminP = null; adminOk = false; try { localStorage.removeItem('cd_admin'); } catch (e) {} },
     async current() { const b = await start(); const u = b.auth.currentUser; return u ? { uid: u.uid, name: u.displayName || '' } : null; },
   };
   // 良問への推薦：recos/<問題ID>/votes/<ユーザーID>（1人1問1票）。一覧（集計）は管理者だけが読める
@@ -77,7 +80,7 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
     isAdmin() {
       let known = false; try { known = localStorage.getItem('cd_admin') === '1'; } catch (e) {}
       if (!boot && !known) return Promise.resolve(false);
-      return start().then(b => adminP || (adminP = checkAdmin(b)));
+      return start().then(b => adminOk || (adminP && Date.now() - adminAt < 5000 ? adminP : recheckAdmin(b)));
     },
     async list() {
       const b = await start();
