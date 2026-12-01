@@ -267,6 +267,7 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
 
 <div class="foot">
   殴り算™ (BeatMath™) is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" target="_blank" rel="noopener" style="color:inherit">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.<br>
+  <span id="gaNote" hidden>このサイトは利用状況の把握に Google Analytics を使っています（Cookie を使用。個人を特定する情報は集めていません。<a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener" style="color:inherit">Google によるデータの使用</a>）。<br></span>
   <button id="reset">成績をリセット</button>
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
@@ -285,6 +286,7 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
 'use strict';
 const ART_URL = window.__APP_URL || 'https://claude.ai/artifact/ARbVRFd1DaYuaYuSxnfmov';
 const HOSTED = !!window.__HOSTED;
+const track = (n, p) => { try { if (window.__track) window.__track(n, p); } catch (e) {} };   // 使用状況（src/hosted_head.html）
 const v1src = document.getElementById('v1-src').textContent;
 const v2src = document.getElementById('v2-src').textContent;
 const wrap = (src, names) => `(function(){var module;\n${src}\nreturn {${names}};})()`;
@@ -1837,6 +1839,9 @@ function record(grade) {
     puzzle.scored = true;
     const ok = grade === 'best' || grade === 'slow';   // ○（惜しい）も正解扱い
     const rq = ryoQ();
+    // 使用状況（公開版で Analytics が有効なときだけ送る。問題IDやプレイヤーの情報は送らない）
+    track('answer', { mode: puzzle.mode, level: puzzle.level, result: grade, correct: ok ? 1 : 0,
+      kind: rq && rq.id === puzzle.id ? 'ryomon' : reviewing ? 'review' : puzzle.fresh ? 'new' : 'retry' });
     if (rq && rq.id === puzzle.id) {   // 良問集：成績・復習には入れず、解いた記録だけ残す
       const d = ryoDone[puzzle.id] || { ok: false, n: 0 };
       d.n++; d.ok = d.ok || ok; ryoDone[puzzle.id] = d; store.set('cd_ryomon', ryoDone);
