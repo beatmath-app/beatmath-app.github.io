@@ -623,7 +623,7 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
 </header>
 <div class="bar">
   <button class="selbtn" id="selBtn"></button>
-  <button class="ic" id="ryoBtn">💎<small>良問集</small></button>
+  <button class="ic" id="ryoBtn">💎<small>良問集</small><span class="n z" id="ryoN">0</span></button>
   <button class="ic" id="revBtn">📚<small>復習</small><span class="n" id="revN">0</span></button>
   <button class="ic" id="statBtn">📊<small>成績</small></button>
   <button class="ic" id="recBtn">🏆<small>ランキング</small></button>
@@ -3211,11 +3211,17 @@ function stopReview() { reviewing = false; newPuzzle(); }
 
 // ---------- 良問集 ----------
 const ryoQ = () => ryoIdx >= 0 ? RYOMON[ryoIdx] : null;
+// 良問集のバッジ：まだ一度も解いていない問題の数
+function saveRyoBadge() {
+  const k = RYOMON.filter(q => !ryoDone[q.id]).length, n = document.getElementById('ryoN');
+  if (n) { n.textContent = k; n.classList.toggle('z', !k); }
+}
 function setRyomon(items) {
   const cur = ryoQ();
   RYOMON = cleanRyo(items);
   if (cur) ryoIdx = RYOMON.findIndex(q => q.id === cur.id);   // 並びが変わっても、解いている問題を指したままにする
   store.set('cd_ryolist', { at: ryoFetchedAt, items: RYOMON });
+  saveRyoBadge();
 }
 // Firestore から良問集を読む（RYO_TTL 以内に読んでいれば読まない）。中身が変わったら true
 function fetchRyomon(force) {
@@ -4415,7 +4421,7 @@ function record(grade) {
       kind: rq && rq.id === puzzle.id ? 'ryomon' : reviewing ? 'review' : puzzle.fresh ? 'new' : 'retry' });
     if (rq && rq.id === puzzle.id) {   // 良問集：成績・復習には入れず、解いた記録だけ残す
       const d = ryoDone[puzzle.id] || { ok: false, n: 0 };
-      d.n++; d.ok = d.ok || ok; ryoDone[puzzle.id] = d; store.set('cd_ryomon', ryoDone);
+      d.n++; d.ok = d.ok || ok; ryoDone[puzzle.id] = d; store.set('cd_ryomon', ryoDone); saveRyoBadge();
     } else if (reviewing) {
       const idx = review.findIndex(r => r.id === puzzle.id);
       if (idx >= 0) { const [it] = review.splice(idx, 1); if (!ok) review.push(it); }
@@ -4515,7 +4521,10 @@ window.addEventListener('hashchange', () => {
 });
 
 window.__cd = { get puzzle() { return puzzle; }, encode, decode };
-renderSeg(); renderScore(); saveReview(); grantCards(topBest());
+renderSeg(); renderScore(); saveReview(); saveRyoBadge(); grantCards(topBest());
+// 公開版：良問集が増えたらバッジに出るよう、起動して少したってから読み直す（10分に1回まで・1読み取り）
+// （公開版の Firebase 部分はこのスクリプトより後に読み込まれるので、待ってから確かめる）
+if (HOSTED) setTimeout(() => { if (RECO()) fetchRyomon().then(changed => { if (changed && ryoListOpen()) showRyomon('list'); }); }, 4000);
 if (!HOSTED) ensureRanking();
 const h0 = (location.hash || '').slice(1);
 // 再読み込み：アドレスにIDを出さなくなったので、解いている途中の問題は保存した記録から再開する
