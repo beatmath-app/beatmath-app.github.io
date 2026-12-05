@@ -954,7 +954,8 @@ function logHtml(ev) {
 }
 function prePanelHtml() {
   const P = puzzle;
-  if (stage === 'wait') return `<div class="panel log"><h3>相手の対応</h3><div class="sp">あなた：${cname(preOpt.pre.card)} → ${tgsLabel(preOpt.pre.tg)}</div><div class="fz">相手の対応を計算中…</div></div>`;
+  if (stage === 'wait') return `<div class="panel log"><h3>相手の対応</h3><div class="sp">あなた：${cname(preOpt.pre.card)} → ${tgsLabel(preOpt.pre.tg)}</div><div class="fz">相手の対応を計算中…</div></div>
+    <div class="actions"><button class="btn sec" id="preCancel">← 唱えるのをやめる</button></div>`;
   const cards = [...new Set(P.opts.filter(o => o.pre).map(o => o.pre.card))];
   const done = preSel ? preDone() : [], more = preSel && preTargets().length;
   const kicks = new Set(done.map(o => o.pre.kick));
@@ -1167,7 +1168,8 @@ function render() {
   else if (!answered) {
     html += `<div class="q">どの生物で攻撃する？</div>
     <div class="hint" style="text-align:center;margin-top:-4px">タップで攻撃する生物を選ぶ（0体でもOK）<br>能力名${read ? '・相手の手札の候補' : fdn ? '・手札' : ''}はタップで説明</div>
-    <div class="actions"><button class="btn" id="go">${sel.size ? '攻撃を宣言' : '攻撃しないで確定'}</button></div>`;
+    ${stage === 2 ? '<div class="hint" style="text-align:center">唱えた呪文は、相手の対応を見た後なので取り消せません</div>' : ''}
+    <div class="actions">${stage === null && hasPre(puzzle) ? '<button class="btn sec" id="preBack">← 呪文を唱える</button>' : ''}<button class="btn" id="go">${sel.size ? '攻撃を宣言' : '攻撃しないで確定'}</button></div>`;
   } else html += stage === 2 ? twoResultHtml() : read ? readResultHtml() : resultHtml();
   app.innerHTML = html;
   bind();
@@ -1777,6 +1779,7 @@ function bind() {
     const kc = document.getElementById('preKick'); if (kc) kc.onchange = () => { preKick = kc.checked; };
     on('preSkip', () => { stage = null; preSel = null; render(); });
     on('preGo', preGo);
+    on('preCancel', () => { preTok++; preOpt = null; stage = 1; render(); });
     return;
   }
   if (!answered) {
@@ -1788,6 +1791,7 @@ function bind() {
       if (i < puzzle.board.me.length && puzzle.board.me[i].df) { toast('防衛を持つクリーチャーは攻撃できません'); return; }
       sel.has(i) ? sel.delete(i) : sel.add(i); render(); }; });
     on('castBtn', () => { if (castSel) { sel.delete(slotOf(castSel)); castSel = null; } else castSel = hasteInHand(); render(); });
+    on('preBack', () => { stage = 1; preSel = null; preKick = false; sel = new Set(); castSel = null; render(); });
     on('go', stage === 2 ? submit2 : submit);
     return;
   }
