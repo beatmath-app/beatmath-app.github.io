@@ -1094,7 +1094,7 @@ function makeSolver(maxPly, tp) {
     }
     return evs;
   }
-  return { search, line, choose, setDepth, capped: () => capHit, resetCap: () => { capHit = false; }, depth: () => maxPly, children: s => children(s, maxPly), stats: () => ({ nodes, memo: memo.size, memoX: memoX.size }) };
+  return { search, line, choose, setDepth, capped: () => capHit, resetCap: () => { capHit = false; }, markCap: () => { capHit = true; }, depth: () => maxPly, children: s => children(s, maxPly), stats: () => ({ nodes, memo: memo.size, memoX: memoX.size }) };
 }
 
 // 基本用エンジンで続きの展開を作り、イベント形式に変換
@@ -1188,11 +1188,13 @@ function afterPreIn(board, hc, solver, pv, maxPly, s0) {
     cr: cur.cr.map(side => side.map(c => ({ alive: c.alive, fs: c.fs, hex: c.hex, tp: c.tp, tt: c.tt, ctr: c.ctr, tap: c.tap, tfly: c.tfly, ind: c.ind, prev: c.prev, dmg: c.dmg }))),
   };
   let opts;
+  const sv = st => { solver.resetCap(); const v = solver.search(st); return [v, solver.capped()]; };
   const kids = cur.val === undefined && cur.phase === 'atk' ? solver.children(cur) : [];
-  if (!kids.length) opts = [{ attackers: [], value: cur.val !== undefined ? cur.val : solver.search(cur), _ch: { ev: [], s: cur } }];
+  if (!kids.length) { const [v, c] = sv(cur); opts = [{ attackers: [], value: v, capped: c, _ch: { ev: [], s: cur } }]; }
   else opts = kids.map(ch => {
     const attackers = []; for (let i = 0; i < 8; i++) if (ch.ev[0].mask >> i & 1) attackers.push(i);
-    return { attackers, value: solver.search(ch.s), _ch: ch };
+    const [v, c] = sv(ch.s);
+    return { attackers, value: v, capped: c, _ch: ch };
   });
   const lineOf = key => {
     const o = opts.find(x => x.attackers.join() === key); if (!o) return null;
@@ -1200,7 +1202,7 @@ function afterPreIn(board, hc, solver, pv, maxPly, s0) {
     repClear(); repPush(s0);
     try { return ev.concat(o._ch.ev, solver.line(o._ch.s)); } finally { repClear(); }
   };
-  const out = opts.map(o => ({ attackers: o.attackers, value: o.value, c: classify(o.value) }));
+  const out = opts.map(o => ({ attackers: o.attackers, value: o.value, c: classify(o.value), capped: o.capped }));
   return { ev, snap, opts: out, lineOf };
 }
 function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetMs = 0, lazy = false) {
@@ -1221,25 +1223,30 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
   }
   // 戦闘開始時（攻撃宣言の前）に唱える呪文：唱えた後、相手の対応を見てから攻撃を選ぶ（2段階）。値は、その後の攻撃をAIが最善に選んだ
   const preVariants = preCastStates(s0);
+  // 1つの手の値と、それが読みの深さの限界に当たったか（全体の印 capped() は今までどおり残す）
+  const sv = st => { const sc = solver.capped(); solver.resetCap(); const v = solver.search(st), c = solver.capped(); if (sc || c) solver.markCap(); return [v, c]; };
   const evalAll = d => { repClear(); repPush(s0); try { return evalAllIn(d); } finally { repClear(); } };
   const evalAllIn = d => {
     const opts = [];
     for (const pv of preVariants) {
       const pre = pv.ev.slice(); const st = advance(clone(pv.s), pre, d);
-      opts.push({ cast: null, pre: pv.pre, attackers: null, value: st.val !== undefined ? st.val : solver.search(st), _ch: { ev: pre, s: st }, _pre: [] });
+      const [v, c] = sv(st);
+      opts.push({ cast: null, pre: pv.pre, attackers: null, value: v, capped: c, _ch: { ev: pre, s: st }, _pre: [] });
     }
     for (const vt of variants) {
       const pre = [];
       const st = advance(clone(vt.s), pre, d);
       if (st.val !== undefined || st.phase !== 'atk' || st.act !== 0 || st.ply !== 0) {
         // 攻撃できるクリーチャーがいない：選択肢は「攻撃しない」だけ
-        opts.push({ cast: vt.cast, attackers: [], value: st.val !== undefined ? st.val : solver.search(st), _ch: { ev: [{ t: 'atk', side: 0, mask: 0 }].concat(pre), s: st }, _pre: vt.pre });
+        const [v, c] = sv(st);
+        opts.push({ cast: vt.cast, attackers: [], value: v, capped: c, _ch: { ev: [{ t: 'atk', side: 0, mask: 0 }].concat(pre), s: st }, _pre: vt.pre });
         continue;
       }
       for (const ch of solver.children(st)) {
         const mask = ch.ev[0].mask;
         const attackers = []; for (let i = 0; i < 8; i++) if (mask >> i & 1) attackers.push(i);
-        opts.push({ cast: vt.cast, attackers, value: solver.search(ch.s), _ch: ch, _pre: vt.pre });
+        const [v, c] = sv(ch.s);
+        opts.push({ cast: vt.cast, attackers, value: v, capped: c, _ch: ch, _pre: vt.pre });
       }
     }
     return opts;
@@ -1352,7 +1359,7 @@ function solveFdn(spec, tp, lazy = false) {
   const bc = gradeOptions(opts);
   const p = {
     mode: 'fdn', level: spec.level, board, life, hand, lands, tapped, hc, maxPly: r.maxPly, best: bc, naiveBest,
-    opts: opts.map(o => ({ cast: o.cast, pre: o.pre, attackers: o.attackers, value: o.value, grade: o.grade, c: o.c, line: o.line })),
+    opts: opts.map(o => ({ cast: o.cast, pre: o.pre, attackers: o.attackers, value: o.value, grade: o.grade, c: o.c, line: o.line, capped: o.capped })),
   };
   if (lazy) p.lineFn = r.lineOf;   // 読み筋を後から作る関数（ワーカー内だけで使う）
   return p;
@@ -1399,7 +1406,7 @@ function solveRead(spec, tp, lazy = false) {
   });
   const keys = per[0].map(optKey);
   const options = keys.map(k => {
-    const cells = per.map(opts => { const o = opts.find(x => optKey(x) === k); return { c: o.c, score: scoreOf(o.c), line: o.line }; });
+    const cells = per.map(opts => { const o = opts.find(x => optKey(x) === k); return { c: o.c, score: scoreOf(o.c), line: o.line, capped: o.capped }; });
     const ev = cells.reduce((s, c, i) => s + c.score * probs[i] / 100, 0);
     const o0 = per[0].find(o => optKey(o) === k);
     return { cast: o0.cast, pre: o0.pre, attackers: o0.attackers, cells, ev: Math.round(ev * 1000) / 1000 };
@@ -1410,7 +1417,7 @@ function solveRead(spec, tp, lazy = false) {
     const rs = scen.map(h => afterPre(board, life, [hand[0], h ? [h] : []], lands, tapped, hc, o.pre, depth));
     const { pick, varies } = pickAfterPre(rs);
     o.varies = varies;
-    o.cells = rs.map((r, si) => { const a = r.opts.find(x => x.attackers.join() === pick[si]); return { c: a.c, score: scoreOf(a.c) }; });
+    o.cells = rs.map((r, si) => { const a = r.opts.find(x => x.attackers.join() === pick[si]); return { c: a.c, score: scoreOf(a.c), capped: a.capped }; });
     o.ev = Math.round(o.cells.reduce((t, c, i) => t + c.score * probs[i] / 100, 0) * 1000) / 1000;
     preRs.set(optKey(o), { rs, pick });
   }
@@ -1503,10 +1510,12 @@ function tryPuzzle(levelName, lazy = false) {
     try { p = solveFdn(spec, tp, lazy); }
     catch (e) { if (e === ABORT) return null; throw e; } finally { deadline = 0; }
     if (!fdnOK(p)) return null;
-    if (!tp) return p;
+    if (!tp) return unsureCell(p.opts) ? null : p;   // 読み切れずに「決着つかず」になった手がある問題は出さない
   }
 }
 const PRE_TRICK = 4;
+// 読みの深さの限界で打ち切った「決着つかず」（勝ち・負けは限界に当たっても確か。決着つかずだけ、もっと読むと変わりうる）
+const unsureCell = xs => xs.some(x => x && x.capped && x.c.cls === 'open');
 function fdnOK(p) {
   const opts = p.opts;
   if (opts.length < 2 || p.best.cls !== 'win') return false;   // 勝てる手がない問題は出さない
@@ -1576,7 +1585,7 @@ function tryRead(levelName, lazy = false) {
     try { p = solveRead(spec, tp, lazy); }
     catch (e) { if (e === ABORT) return null; throw e; } finally { deadline = 0; }
     if (!readOK(p, scen)) return null;
-    if (!tp) return p;
+    if (!tp) return p.opts.some(o => unsureCell(o.cells)) ? null : p;   // 候補のどれかで読み切れずに「決着つかず」になった手がある問題は出さない
   }
 }
 function readOK(p, scen) {
