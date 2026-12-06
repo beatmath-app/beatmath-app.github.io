@@ -1,6 +1,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#14161f">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="description" content="MTGのコンバット（攻撃宣言）を鍛えるクイズアプリ。ランダムな盤面で攻撃する生物を選び、全パターン探索の正解と答え合わせ。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="殴り算（BeatMath）">
@@ -11,6 +12,10 @@
 <meta name="twitter:card" content="summary_large_image">
 <script>
 window.__HOSTED = true;
+// ホーム画面に追加：Android の Chrome などが出すインストールの合図を、アプリが使うまで取っておく
+window.__bip = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__bip = e; dispatchEvent(new Event('a2hs')); });
+addEventListener('appinstalled', () => { try { localStorage.setItem('cd_a2hs', JSON.stringify('installed')); } catch (e) {} dispatchEvent(new Event('a2hs')); });
 window.__APP_URL = location.origin + location.pathname;
 window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 </script>
@@ -18,7 +23,7 @@ window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 // ランキングの保存先：Firebase（Firestore＋Googleログイン）。
 // アプリ本体は claude.ai 版と同じコードで、ここで保存先とログインのAPIを差し替えている。
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const MODES = ['basic', 'fdn', 'read'];
+const MODES = ['basic', 'fdn', 'read', 'trk', 'trkr'];   // ランキングのあるモード（アプリ側 RANK_MODES と合わせる）
 const LIST_TTL = 10 * 60 * 1000;  // 一度読んだランキングを読み直さない時間（端末に保存するので、再読み込みしても読み直さない）
 const LIST_TOP = 20;              // ランキングで読む・出す人数（各モード。アプリ側 src/template4.html の RK_TOP と合わせる）
 let live = null;                  // 今のランキング（自分の書き込みを手元に反映するため）
@@ -200,7 +205,7 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
             const unsub = () => { dead = true; if (live && live.path === path) live = null; };
             // そのモードの上位 LIST_TOP 件を読む。読んだばかりなら何もしない（null を返す）
             const ckey = m => `cd_rk_${path}_${m}`;
-            const KEEP = ['name', 'basic', 'fdn', 'read', 'basicAt', 'fdnAt', 'readAt'];
+            const KEEP = ['name', 'basic', 'fdn', 'read', 'trk', 'trkr', 'basicAt', 'fdnAt', 'readAt', 'trkAt', 'trkrAt'];
             const slim = d => { const o = {}; KEEP.forEach(k => { if (k in d) o[k] = d[k]; }); return o; };
             unsub.refresh = (m) => {
               if (dead || !MODES.includes(m)) return null;
