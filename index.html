@@ -3647,7 +3647,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-// MODES：称号の対象。RANK_MODES：ランキングの対象（スター・トレック TRK_MODES も含む）
+// RANK_MODES：ランキング・称号の対象（スター・トレック TRK_MODES も含む）
 const MODES = ['basic', 'fdn', 'read'], TRK_MODES = ['trk', 'trkr'], ALL_MODES = MODES.concat(TRK_MODES), RANK_MODES = ALL_MODES, LEVELS = ['easy', 'normal', 'hard'];
 const MODE_JA = { basic: '基本', fdn: 'インスタント', read: '読み', trk: '🖖インスタント', trkr: '🖖読み' }, LEVEL_JA = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 // 初めての人は「基本・かんたん」から。以前から遊んでいる人（成績あり）は、これまでの初期値（インスタント・ふつう）のまま
@@ -4795,7 +4795,7 @@ const TITLES = [
 let cards = store.get('cd_cards', {});              // { t10: { d: '2026/11/27', seen: 一覧で確認済み, fx: 獲得演出を表示済み } }
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
 const titleOf = n => TITLES.filter(t => n >= t.n).pop() || null;
-const topBest = () => Math.max(0, ...MODES.map(m => myBest(m)));
+const topBest = () => Math.max(0, ...RANK_MODES.map(m => myBest(m)));
 const condTxt = t => `むずかしいで${t.n}問連続正解`;
 // しきい値に届いた未獲得の称号を付与（過去の自己ベスト・別端末の記録もここで反映）
 function grantCards(n) {
@@ -4829,7 +4829,7 @@ let serialBusy = null;
 // 番号がまだ無いシリアル付き称号について、サーバーに番号をもらう（ランキングの記録が届いていなければ何もしない）
 function ensureSerial() {
   if (serialBusy || !HOSTED || !window.__serial || !rk.uid) return serialBusy;
-  const want = TITLES.filter(t => t.serial && cards[t.id] && !cards[t.id].no && myRow() && Math.max(...MODES.map(m => myRow()[m] || 0)) >= t.n);
+  const want = TITLES.filter(t => t.serial && cards[t.id] && !cards[t.id].no && myRow() && Math.max(...RANK_MODES.map(m => myRow()[m] || 0)) >= t.n);
   if (!want.length) return null;
   return serialBusy = (async () => {
     for (const t of want) {
@@ -4989,7 +4989,7 @@ function rankListHtml() {
     if (r[m] !== prev) { rank = i + 1; prev = r[m]; }
     const name = r.name || rk.names[r.id] || 'プレイヤー';
     const del = rk.isOwner ? `<button class="del ${rk.armed === r.id ? 'arm' : ''}" data-del="${esc(r.id)}">${rk.armed === r.id ? '削除する' : '×'}</button>` : '';
-    return `<li class="${r.id === rk.uid ? 'me' : ''}"><span class="n">${rank}</span><span class="nm2">${esc(name)}${r.id === rk.uid ? '（あなた）' : ''}<small>${titleBadge(Math.max(r.basic, r.fdn, r.read))}${esc(r[m + 'At'] || '')}</small></span><span class="v">${r[m]}<small>問</small></span>${del}</li>`;
+    return `<li class="${r.id === rk.uid ? 'me' : ''}"><span class="n">${rank}</span><span class="nm2">${esc(name)}${r.id === rk.uid ? '（あなた）' : ''}<small>${titleBadge(Math.max(...RANK_MODES.map(k => r[k] || 0)))}${esc(r[m + 'At'] || '')}</small></span><span class="v">${r[m]}<small>問</small></span>${del}</li>`;
   }).join('') + '</ol>';
   return h;
 }
@@ -5209,8 +5209,7 @@ function record(grade) {
             if (RANK_MODES.includes(puzzle.mode)) ensureRanking().then(pushMine);
           }
           // 演出は「実際の連続正解でその数に届いた最初の1回」に出す（過去の記録から先に付いた称号も含む）
-          // 称号はスター・トレックを除く
-          if (ok && MODES.includes(puzzle.mode)) { grantCards(st.streak); const got = TITLES.filter(t => st.streak >= t.n && cards[t.id] && !cards[t.id].fx); if (got.length) { const s = st.streak; setTimeout(() => showCardGet(got, s), 900); } }
+          if (ok && RANK_MODES.includes(puzzle.mode)) { grantCards(st.streak); const got = TITLES.filter(t => st.streak >= t.n && cards[t.id] && !cards[t.id].fx); if (got.length) { const s = st.streak; setTimeout(() => showCardGet(got, s), 900); } }
         }
       }
       if (!ok && !review.some(r => r.id === puzzle.id)) { review.push({ id: puzzle.id }); if (review.length > 100) review.shift(); saveReview(); }

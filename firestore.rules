@@ -86,7 +86,7 @@ service cloud.firestore {
     function serialNeed(tid) { return tid == 't1000' ? 1000 : 100000; }
     function reachedRank(uid, n) {
       let r = get(/databases/$(database)/documents/ranking/$(uid)).data;
-      return r.basic >= n || r.fdn >= n || r.read >= n;
+      return r.basic >= n || r.fdn >= n || r.read >= n || n0(r, 'trk') >= n || n0(r, 'trkr') >= n;
     }
     function holderPath(tid) { return /databases/$(database)/documents/serials/$(tid)/holders/$(request.auth.uid); }
     function newHolder(tid, n) {
