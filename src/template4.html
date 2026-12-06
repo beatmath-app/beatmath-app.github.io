@@ -329,7 +329,7 @@ const v2src = document.getElementById('v2-src').textContent;
 const wrap = (src, names) => `(function(){var module;\n${src}\nreturn {${names}};})()`;
 const workerSrc = `
 const V1 = ${wrap(v1src, 'generate, makeSolver, solveDeep, gradeOptions, LEVELS')};
-const V2 = ${wrap(v2src, 'generate, generateRead, solveFdn, solveRead, classify, afterFdn, afterRead, gradeAfterRead, optKey')};
+const V2 = ${wrap(v2src, 'generate, generateRead, solveFdn, solveRead, classify, winNow, afterFdn, afterRead, gradeAfterRead, optKey')};
 const isRead = m => m === 'read' || m === 'trkr', isFdn = m => m === 'fdn' || m === 'trk', setOf = m => m === 'trk' || m === 'trkr' ? 'trk' : 'fdn';
 function v1ToEvents(steps){
   const evs=[]; let first=true;
@@ -1300,8 +1300,9 @@ function insight(you, bests) {
   if (you.grade !== 'best') {
     if (isNaive && isFdn(P.mode)) msgs.push('<b>手札を考えなければ正解に見える手</b>です。');
     const oc = firstCast(you.line, 1);
-    if (oc) msgs.push(`この攻撃には相手の${cname(oc.c)}が刺さります（→ ${oc.tg.map(tgPlain).join('・')}）。`);
-    if (you.grade === 'loss') msgs.push('相手の最善の反撃で先にライフを削り切られます。攻撃してタップした生物は、相手のターンにブロックできません。');
+    if (oc && you.attackers.length) msgs.push(`この攻撃には相手の${cname(oc.c)}が刺さります（→ ${oc.tg.map(tgPlain).join('・')}）。`);
+    if (you.grade === 'loss' && you.c.cls === 'win') msgs.push(`<b>このターンに勝てる</b>のに、この手では決着が先に延びます（${outLabel(you.c)}）。相手に手番を渡すと、引いたカードで逆転される余地を与えます。`);
+    else if (you.grade === 'loss') msgs.push('相手の最善の反撃で先にライフを削り切られます。攻撃してタップした生物は、相手のターンにブロックできません。');
     else if (you.grade === 'slow' && lifeWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点の<b>ライフが最善より少なく</b>なっています。');
     else if (you.grade === 'slow' && sameTurnWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点で<b>クリーチャーや手札を余計に失って</b>います。必要のない攻撃や呪文は控えましょう。');
     else if (you.grade === 'slow') msgs.push(`勝てますが、最善（${outLabel(b.c)}）より決着が遅くなり、相手に余計な手番を与えます。`);
@@ -1427,6 +1428,7 @@ function readResultHtml() {
   if (!you.cells.some(c => c.c.cls === 'win')) hint += you.grade === 'slow'
     ? `<br>どの候補でも<b>一度も勝てない</b>ので◎にはなりませんが、勝率は最善と同じなので○（正解扱い）です。`
     : `<br>どの候補でも<b>一度も勝てない</b>手です。勝率が最善と同じなら○になりますが、最善より低いため不正解です。`;
+  if (you.grade !== 'best' && top.cells.every(c => !c || V2.winNow(c.c))) hint += `<br>最善手なら相手の手札に関係なく<b>このターンに勝てる</b>ので、勝ちを延ばす手は×です。`;
   if (you.grade !== 'best') hint += `<br>最善手（${optLabel(top)}）は、${caseSummary(top)}。`;
   const vopt = P.opts[vo], cell = vopt.cells[vs];
   return `<div class="result">

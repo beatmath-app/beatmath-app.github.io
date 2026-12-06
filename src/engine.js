@@ -463,7 +463,7 @@ function gradeOptions(opts) {
   for (const o of opts) {
     const c = classify(o.value);
     o.c = c;
-    if (bc.cls === 'win') o.grade = o.value === best ? 'best' : c.cls === 'win' ? 'slow' : c.cls === 'open' ? 'open' : 'loss';
+    if (bc.cls === 'win') o.grade = o.value === best ? 'best' : c.cls === 'win' && (bc.n !== 1 || c.n === 1) ? 'slow' : c.cls === 'open' && bc.n !== 1 ? 'open' : 'loss';   // この攻撃で勝てるのに勝ちを先に延ばす手は ×
     else if (bc.cls === 'open') o.grade = c.cls === 'open' ? 'best' : 'loss';
     else o.grade = o.value === best ? 'best' : 'loss';
   }

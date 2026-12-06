@@ -157,6 +157,16 @@ const best = os => Math.max(...os.map(o => o.value));
   const s2 = S({ me: [{ p: 2, t: 2 }], op: [] }, [20, 20], [[], []], [0, 0]); s2.cr[0][0].tap = true; s2.cr[0][0].stun = 1;
   res(s2, { c: 'DOCTOR', by: 0, tg: [[0, 0]] }); ok(s2.cr[0][0].tap && s2.cr[0][0].stun === 0, 'スタン・カウンターがあれば、アンタップの代わりに取り除く'); }
 
+// --- このターンに勝てるのに逃した手は × ---
+{ const g = vs => { const o = vs.map(v => ({ value: v })); E.gradeOptions(o); return o.map(x => x.grade).join(); };
+  ok(g([E.WIN, E.WIN - 2, E.WIN - 4, 0]) === 'best,loss,loss,loss', '最善がこのターンの勝ち：次ターン以降の勝ち・決着つかずは ×');
+  ok(g([E.WIN - 2, E.WIN - 4, 0]) === 'best,slow,open', '最善が次ターンの勝ち：遅い勝ちは ○ のまま');
+  const R = cs => ({ cells: cs.map(v => ({ c: E.classify(v), score: 1 })), ev: 1 });
+  const os = [R([E.WIN, E.WIN]), R([E.WIN - 2, E.WIN])]; E._t.gradeRead(os);
+  ok(os[0].grade === 'best' && os[1].grade === 'loss', '読み：どの候補でもこのターンに勝てる手があれば、そうでない手は ×');
+  const p = E.solveFdn(require('./q_lethal.json'), 0, false);
+  ok(p.opts.filter(o => o.grade === 'best' || o.grade === 'slow').length === 2 && E._t.fdnOK(p), '報告の問題：正解は2つだけ（殴らない手は ×）'); }
+
 // --- 生成 ---
 for (const lv of ['easy', 'hard']) {
   const p = E.generate(lv, 60000, false, 'trk');
