@@ -3,7 +3,7 @@
 'use strict';
 const WIN = 1000;
 
-// kind: buff = own creature, harm = opponent creature, bite = own+opp
+// kind: buff = own creature, harm = opponent creature（絆魂の攻撃をブロックした自分のクリーチャーにも撃てる：OWN_KILL）, bite = own+opp
 const CARDS = {
   GG:      { ja: '巨大化', en: 'Giant Growth', mana: '{G}', cost: 1, kind: 'buff', desc: 'クリーチャー1体を+3/+3（ターン終了時まで）' },
   STAB:    { ja: '突き刺し', en: 'Stab', mana: '{B}', cost: 1, kind: 'harm', desc: 'クリーチャー1体を-2/-2（ターン終了時まで）' },
@@ -545,6 +545,22 @@ function wardCost(s, by, tg) {
   return w;
 }
 
+// 絆魂を持つ攻撃クリーチャーをブロックした自分のクリーチャーに撃てる呪文（取り除くとブロックされたまま戦闘ダメージを与えず、絆魂で回復させない）。
+// 除去・バウンス・生け贄の呪文を足したら、ここにも加える
+const OWN_KILL = new Set(['STAB', 'JOUST', 'ABRADE', 'BURST', 'DOWNFALL', 'WINGS', 'MOVE', 'REBUKE']);
+// 自分のブロッカー c に撃ったとき、取り除けるか（突き通しはライフを得るので、倒せなくても候補にする）
+function ownKill(id, c, kick) {
+  const ind = isInd(c), t = T(c);
+  switch (id) {
+    case 'STAB': return t - 2 <= 0 || (!ind && c.dmg >= t - 2);
+    case 'JOUST': return true;
+    case 'ABRADE': return !ind && c.dmg + 3 >= t;
+    case 'BURST': return !ind && c.dmg + (kick ? 4 : 2) >= t;
+    case 'WINGS': return !ind && flies(c);
+    case 'MOVE': return !ind && P(c) >= 4;
+    default: return !ind;   // 破壊
+  }
+}
 const PRE_SPELLS = new Set(['STAB', 'ABRADE', 'DOWNFALL', 'BURST', 'BITE', 'WINGS', 'MOVE', 'REBUKE', 'FLIGHT']);
 function instantOptions(s, by, id, out) {
   const C = CARDS[id], M = s.mana[by], opp = 1 - by;
@@ -597,6 +613,17 @@ function instantOptions(s, by, id, out) {
     for (const i of foe) { const w = s.cr[opp][i].k.wd || 0; const kick = M >= 5 + w; add([[opp, i]], kick ? 5 : 1, kick); }
     for (const r of res) out.push(r);
     return;
+  }
+  // ブロック後（ダメージの前）：絆魂を持つ攻撃クリーチャーをブロックした自分のクリーチャーを取り除く
+  if (ph === 'w3' && by !== s.act && s.blk && OWN_KILL.has(id)) {
+    s.cr[by].forEach((c, i) => {
+      const j = s.blk[i];
+      if (!c.alive || j === undefined || j < 0) return;
+      const a = s.cr[s.act][j];
+      if (!a.alive || !a.k.ll) return;
+      const kick = id === 'BURST' && M >= 5;
+      if (ownKill(id, c, kick)) add([[by, i]], id === 'REBUKE' ? (c.tap ? 2 : 5) : kick ? 5 : C.cost, kick);
+    });
   }
   switch (id) {
     case 'GG': case 'SURE': case 'FLIGHT': case 'VEIL':
