@@ -2172,7 +2172,7 @@ function trkOptions(s, by, id, out) {
   s.cr[by].forEach((c, i) => { if (c.alive) own.push(i); });
   s.cr[opp].forEach((c, i) => {
     if (!c.alive || isHex(c)) return;
-    if (pre && c.tap) return;   // 戦闘前：ブロッカー候補（アンタップ）だけ
+    // 戦闘前はタップ状態のクリーチャーも対象にできる（スター・トレック）
     if (stackEmpty && ph === 'w2') { if (!(opp === s.act ? (s.atk >> i & 1) : !c.tap)) return; }
     if (stackEmpty && ph === 'w3' && !inCombat(s, opp, i)) return;
     foe.push(i);

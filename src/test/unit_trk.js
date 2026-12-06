@@ -9,6 +9,9 @@ const res = (s, x) => { const ev = []; U.resolveSpell(s, x, ev); return ev; };
 const R = (board, life, hand, lands, hc = [], tapped = 0, ply = 10) => { U.useSet('trk'); return E.rootOptions(board, life, hand, lands, tapped, ply, ply, hc).opts; };
 const best = os => Math.max(...os.map(o => o.value));
 
+// --- 戦闘前の先打ち：タップ状態のクリーチャーも対象にできる ---
+{ const o = R({ me: [{ p: 3, t: 3 }], op: [{ p: 2, t: 3, art: true }, { p: 2, t: 1 }] }, [5, 6], [['GENESIS'], []], [5, 0], [], 1);
+  ok(o.some(x => x.pre && x.pre.card === 'GENESIS' && x.pre.tg[0][1] === 0), '戦闘前：タップ状態のクリーチャーにもジェネシス効果を撃てる'); }
 // --- 単独では攻撃できない ---
 { const o = R({ me: [{ p: 4, t: 3, alone: true }], op: [] }, [20, 4], [[], []], [0, 0]);
   ok(o.length === 1 && o[0].attackers.length === 0, '単独では攻撃できない：1体だけなら選択肢は「攻撃しない」のみ'); }
