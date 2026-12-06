@@ -80,4 +80,14 @@ const R = (board, life, hand, lands, hc, tapped = 0) => E.rootOptions(board, lif
   const v = (os, k) => os.find(o => o.attackers.join() === k).value;
   ok(!s1.capped() && !r.solver.capped() && v(o1, '0,1') === v(r.opts, '0,1'), 'くり返し：相手の無意味な攻撃のくり返しも読み切れて、両エンジンが一致');
   U.setNoVanilla(false); }
+// --- 絆魂の攻撃をブロックした自分のクリーチャーを除去で取り除く ---
+{ U.setHandCreatures({ me: [], op: [] }, []);
+  const mk = ll => { const st = E.initialState({ me: [{ p: 4, t: 5, ll }], op: [{ p: 5, t: 6 }, { p: 1, t: 1 }] }, [4, 5], [[], ['JOUST', 'ABRADE', 'DOWNFALL']], [0, 5], 0);
+    st.atk = 1; st.blk = [-1, 0]; st.phase = 'w3'; st.win = { prio: 1, passes: 0, stack: [] }; return st; };
+  const own = os => os.filter(o => o.tg.length && o.tg[0][0] === 1).map(o => o.card).sort().join();
+  ok(own(U.castOptions(mk(true), 1)) === 'ABRADE,DOWNFALL,JOUST', '絆魂の攻撃をブロックした自分の1/1に、突き通し・削剥・英雄の破滅を撃てる');
+  ok(own(U.castOptions(mk(false), 1)) === '', '絆魂がなければ自分のブロッカーには撃たない'); }
+{ const p = E.solveFdn({ level: 'hard', board: { me: [{ p: 4, t: 5, ll: true }, { p: 2, t: 4 }, { p: 2, t: 1, df: true }], op: [{ p: 5, t: 6, fly: true, vg: true }, { p: 1, t: 1 }] },
+    life: [4, 5], tapped: 0, hand: [['SURE'], ['JOUST']], lands: [2, 2], hc: [] }, 0, true);
+  ok(p.best.cls === 'loss', 'チャンプブロックした1/1に突き通し：絆魂で回復させず、どの手でも負け（Discordの報告）'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
