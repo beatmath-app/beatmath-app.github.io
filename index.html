@@ -399,8 +399,9 @@ h1 span{color:var(--gold)}
 .card.tokc{border-style:dotted}
 .chip.k4{background:#2b4a55;color:#cdf3ff}
 /* 拡張セット（セットごとのモード。将来セットごとに鍵をかけられる形） */
-.xset{border:1.5px solid #343a5c;border-radius:14px;padding:10px 12px 8px;margin-top:8px;background:linear-gradient(135deg,rgba(63,111,216,.10),rgba(122,79,208,.10))}
-.xset.on{border-color:#8f7bff;box-shadow:0 0 0 1px rgba(143,123,255,.25) inset}
+/* 枠は全セット共通の無地。セットの色（--x1・--x2）は EXPANSIONS の color で決め、選んだときの枠と選択中のボタンにだけ使う */
+.xset{--x1:#8a90b8;--x2:#8a90b8;border:1.5px solid #343a5c;border-radius:14px;padding:10px 12px 8px;margin-top:8px;background:rgba(255,255,255,.02)}
+.xset.on{border-color:var(--x2)}
 .xset .xh{display:flex;align-items:center;gap:8px;margin-bottom:2px}
 .xset .xi{font-size:22px;line-height:1}
 .xset .xn{font-weight:900;font-size:15px}
@@ -408,7 +409,7 @@ h1 span{color:var(--gold)}
 .xset .xs{margin-left:auto;font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px;background:#3a2f1c;color:#ffd27a;white-space:nowrap}
 .xset .xb{font-size:11.5px;color:var(--sub);margin:2px 0 8px;line-height:1.5}
 .xset .seg{margin-bottom:0}
-.xset .seg button.on{background:linear-gradient(135deg,#3f6fd8,#7a4fd0);color:#fff}
+.xset .seg button.on{background:linear-gradient(135deg,var(--x1),var(--x2));color:#fff}
 .xset.locked .seg button{opacity:.6}
 .xset .desc{margin-top:6px}
 .xset .unlock{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,210,122,.08);border:1px dashed #6b5a35;font-size:12px;color:#ffe3a6}
@@ -5233,7 +5234,8 @@ const LEVEL_DESC = { easy: 'クリーチャーもキーワード能力も少な�
 // ---------- 拡張セット ----------
 // セットごとのモード。課金などで鍵をかけるときは locked: true にして、isUnlocked で解放済みかを判定する（いまはすべて解放）
 const EXPANSIONS = [
-  { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', modes: TRK_MODES, blurb: 'リミテッド練習用。ランキング・称号の対象外', locked: false },
+  // color：そのセットの色（選択中の枠・ボタン）。セットを足すときはセットごとに決める
+  { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', color: ['#3f6fd8', '#7a4fd0'], modes: TRK_MODES, blurb: 'リミテッド練習用。ランキング・称号の対象外', locked: false },
 ];
 const expOf = m => EXPANSIONS.find(x => x.modes.includes(m));
 const unlocks = store.get('cd_unlock', {});   // 解放したセット（将来、購入の確認と合わせて使う）
@@ -5251,7 +5253,7 @@ function openSelect() {
     const lockedSel = modeLocked(m);
     const xsets = EXPANSIONS.map(x => {
       const open = isUnlocked(x), on = x.modes.includes(m);
-      return `<div class="xset ${on ? 'on' : ''} ${open ? '' : 'locked'}">
+      return `<div class="xset ${on ? 'on' : ''} ${open ? '' : 'locked'}" style="${x.color ? `--x1:${x.color[0]};--x2:${x.color[1]}` : ''}">
         <div class="xh"><span class="xi">${x.icon}</span><span class="xn">${x.name}</span><span class="xc">${x.code}</span>${open ? '' : '<span class="xs">🔒 未解放</span>'}</div>
         <div class="xb">${x.blurb}</div>
         <div class="seg mode">${x.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y].replace(x.icon, '')}</button>`).join('')}</div>
