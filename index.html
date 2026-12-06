@@ -5,6 +5,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#14161f">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="description" content="MTGのコンバット（攻撃宣言）を鍛えるクイズアプリ。ランダムな盤面で攻撃する生物を選び、全パターン探索の正解と答え合わせ。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="殴り算（BeatMath）">
@@ -15,6 +16,10 @@
 <meta name="twitter:card" content="summary_large_image">
 <script>
 window.__HOSTED = true;
+// ホーム画面に追加：Android の Chrome などが出すインストールの合図を、アプリが使うまで取っておく
+window.__bip = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__bip = e; dispatchEvent(new Event('a2hs')); });
+addEventListener('appinstalled', () => { try { localStorage.setItem('cd_a2hs', JSON.stringify('installed')); } catch (e) {} dispatchEvent(new Event('a2hs')); });
 window.__APP_URL = location.origin + location.pathname;
 window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 </script>
@@ -474,6 +479,14 @@ h1 span{color:var(--gold)}
 .sbtns{display:flex;gap:6px;margin-top:8px}
 .sbtns button{flex:1;padding:9px 0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit;font-weight:700;font-size:12px}
 .copybox{width:100%;height:150px;margin-top:8px;background:#0e1018;color:var(--text);border:1px solid var(--line);border-radius:10px;font:12px/1.6 "M PLUS Rounded 1c",sans-serif;padding:8px}
+/* ホーム画面に追加の案内 */
+.a2hs{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:12.5px;font-weight:700;line-height:1.45}
+.a2hs[hidden]{display:none}
+.a2hs span{flex:1;min-width:0}
+.a2hs button{flex:none;border:none;border-radius:999px;font:inherit;font-weight:900}
+.a2hs .add{padding:7px 12px;background:var(--gold, #ffcf5a);color:#1b1404;font-size:12.5px}
+.a2hs .x{width:30px;height:30px;background:transparent;color:var(--sub);font-size:18px;line-height:1}
+.a2hsteps{margin:8px 0 4px;padding-left:1.4em;font-size:14px;line-height:1.9}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000d;color:#fff;font-size:13px;font-weight:700;padding:9px 16px;border-radius:16px;max-width:88vw;width:max-content;line-height:1.5;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
 .toast.show{opacity:1}
 .modal{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:10}
@@ -654,6 +667,7 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
   <button class="ic" id="cardBtn"></button>
 </div>
 
+<div class="a2hs" id="a2hs" hidden></div>
 <div id="app"><div class="loading">問題を作成中…</div></div>
 
 <div class="foot">
@@ -5213,7 +5227,7 @@ function record(grade) {
         }
       }
       if (!ok && !review.some(r => r.id === puzzle.id)) { review.push({ id: puzzle.id }); if (review.length > 100) review.shift(); saveReview(); }
-      renderScore();
+      renderScore(); renderA2hs();
     }
   }
 }
@@ -5277,6 +5291,45 @@ function openSelect() {
   };
   draw();
 }
+// ---------- ホーム画面に追加の案内（公開版だけ） ----------
+// 3問答えた人に出す。ホーム画面から開いた（追加済み）・インストールした・「追加しました」・× のどれかで、もう出さない
+const A2HS = 'cd_a2hs';   // 'installed'（追加済み）／'dismissed'（×で閉じた）
+const isStandalone = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } };
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function a2hsDone(v) { store.set(A2HS, v); renderA2hs(); }
+function renderA2hs() {
+  const el = document.getElementById('a2hs');
+  if (!el) return;
+  if (isStandalone() && store.get(A2HS, '') !== 'installed') store.set(A2HS, 'installed');
+  const answered = ALL_MODES.reduce((t, m) => t + LEVELS.reduce((u, l) => u + (stats[m][l].n || 0), 0), 0);
+  const show = HOSTED && !isStandalone() && !store.get(A2HS, '') && answered >= 3;
+  el.hidden = !show;
+  if (!show) { el.innerHTML = ''; return; }
+  el.innerHTML = '<span>📲 ホーム画面に追加すると、アプリのようにすぐ開けます</span><button class="add" id="a2hsAdd">追加する</button><button class="x" id="a2hsX" aria-label="閉じる">×</button>';
+  document.getElementById('a2hsX').onclick = () => { a2hsDone('dismissed'); toast('閉じました（もう表示しません）'); };
+  document.getElementById('a2hsAdd').onclick = async () => {
+    const bip = window.__bip;
+    if (bip) {   // Android の Chrome など：ブラウザのインストール画面を出す
+      window.__bip = null;
+      try { bip.prompt(); const c = await bip.userChoice; if (c && c.outcome === 'accepted') a2hsDone('installed'); } catch (e) { a2hsHowTo(); }
+      return;
+    }
+    a2hsHowTo();
+  };
+}
+// 自分で追加する手順（iPhone の Safari など、ボタンから追加できないとき）
+function a2hsHowTo() {
+  const ios = isIOS();
+  openSheet(`<h2>📲 ホーム画面に追加</h2>
+    <ol class="a2hsteps">${ios
+      ? '<li>Safariの<b>共有ボタン</b>（□に↑）をタップ。見当たらなければ<b>「…」</b>の中にあります</li><li><b>「ホーム画面に追加」</b>をタップ</li><li>右上の<b>「追加」</b>をタップ</li>'
+      : '<li>ブラウザの<b>メニュー</b>（右上の︙）をタップ</li><li><b>「ホーム画面に追加」</b>または<b>「アプリをインストール」</b>をタップ</li><li><b>「追加」</b>（インストール）をタップ</li>'}</ol>
+    <div class="hint">Xなどのアプリの中で開いていると、この項目が出ません。${ios ? 'Safari' : 'Chrome'}で開き直してから追加してください。</div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn sec" id="a2hsLater">閉じる</button><button class="btn" id="a2hsOk">追加しました</button></div>`);
+  document.getElementById('a2hsLater').onclick = closeSheet;
+  document.getElementById('a2hsOk').onclick = () => { closeSheet(); a2hsDone('installed'); };
+}
+window.addEventListener('a2hs', renderA2hs);
 // ---------- 遊び方（初回だけ自動で表示。モード選択からいつでも見られる） ----------
 const TUT = [
   { big: '👆', h: '攻撃するクリーチャーを選ぶ', p: 'あなたのクリーチャーをタップして、攻撃に参加させるものを選びます。0体（攻撃しない）も立派な選択肢です。<br>「飛行」などの能力名は、タップすると説明が出ます' },
@@ -5306,7 +5359,7 @@ window.addEventListener('hashchange', () => {
 });
 
 window.__cd = { get puzzle() { return puzzle; }, encode, decode };
-renderSeg(); renderScore(); saveReview(); saveRyoBadge(); grantCards(topBest());
+renderSeg(); renderScore(); saveReview(); saveRyoBadge(); grantCards(topBest()); renderA2hs();
 // 公開版：良問集が増えたらバッジに出るよう、起動して少したってから読み直す（10分に1回まで・1読み取り）
 // （公開版の Firebase 部分はこのスクリプトより後に読み込まれるので、待ってから確かめる）
 if (HOSTED) setTimeout(() => { if (RECO()) fetchRyomon().then(changed => { if (changed && ryoListOpen()) showRyomon('list'); }); }, 4000);
