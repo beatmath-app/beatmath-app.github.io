@@ -208,13 +208,16 @@ header h1.logo{display:flex;align-items:center;gap:8px;margin:0;line-height:0}
 /* ---- 上部バー（モード・難易度＋ツール） ---- */
 .bar{display:flex;gap:6px;margin-bottom:10px;align-items:stretch}
 .bar .selbtn{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:2px;padding:5px 8px;border-radius:12px;border:1.5px solid var(--spell);background:rgba(185,140,255,.12);color:var(--text);font:inherit;font-weight:800;text-align:left;line-height:1.25}
-.bar .selbtn .m{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar .selbtn .lv{display:block;font-size:11px;color:var(--gold);white-space:nowrap}
+.bar .selbtn .m{display:block;font-size:12.5px;letter-spacing:-.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .selbtn .lv{display:block;font-size:11px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.03em}
+.bar .selbtn .lv b{font-size:9px;font-weight:900;margin-right:3px;padding:0 3px;border-radius:4px;background:rgba(255,255,255,.1);color:var(--text);vertical-align:1px}
 .bar .selbtn .arw{font-size:10px;color:var(--sub);flex:none}
 .bar .ic{flex:none;width:46px;padding:5px 0 4px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-weight:700;font-size:17px;line-height:1.1;position:relative}
 .bar .ic small{display:block;font-size:8.5px;letter-spacing:-.02em;color:var(--sub);margin-top:2px;white-space:nowrap}
 .bar .ic .n{position:absolute;top:-5px;right:-4px;min-width:17px;padding:0 4px;border-radius:99px;background:var(--gold);color:#222;font-size:10px;font-weight:800;line-height:17px}
 .bar .ic .n.z{display:none}
+/* 幅の狭いスマホ：モード名が切れないよう、右のボタンを少し細くして矢印を省く */
+@media (max-width:400px){.bar{gap:5px}.bar .ic{width:43px}.bar .selbtn{padding:5px 6px}.bar .selbtn .arw{display:none}.bar .selbtn .lv{font-size:10.5px}}
 .bar .ic .dot{position:absolute;top:-3px;right:-2px;width:9px;height:9px;border-radius:50%;background:var(--bad)}
 .selsheet .seg{margin-bottom:6px}
 .selsheet .lbl{font-size:12px;color:var(--sub);font-weight:800;margin:10px 0 6px}
@@ -440,7 +443,7 @@ const store = {
 };
 // RANK_MODES：ランキング・称号の対象（スター・トレック TRK_MODES も含む）
 const MODES = ['basic', 'fdn', 'read'], TRK_MODES = ['trk', 'trkr'], ALL_MODES = MODES.concat(TRK_MODES), RANK_MODES = ALL_MODES, LEVELS = ['easy', 'normal', 'hard'];
-const MODE_JA = { basic: '基本', fdn: 'インスタント', read: '読み', trk: '🖖インスタント', trkr: '🖖読み' }, LEVEL_JA = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
+const MODE_JA = { basic: '基本', fdn: 'インスタント', read: '読み', trk: 'インスタント', trkr: '読み' }, LEVEL_JA = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 // 初めての人は「基本・かんたん」から。以前から遊んでいる人（成績あり）は、これまでの初期値（インスタント・ふつう）のまま
 const NEWBIE = !store.get('cd_stats3', null) && !store.get('cd_mode', null);
 let mode = store.get('cd_mode', NEWBIE ? 'basic' : 'fdn'); if (!ALL_MODES.includes(mode)) mode = 'basic';
@@ -731,7 +734,7 @@ function showRyomon(tab) {
   const row = (q, i) => {
     const sp = decode(q.id), d = ryoDone[q.id];
     const st = d ? (d.ok ? '<span class="rs ok">◎</span>' : '<span class="rs ng">✗</span>') : '<span class="rs">－</span>';
-    return `<div class="ryorow"><button data-ryo="${i}"><span class="no">${i + 1}</span><span class="tt">${esc(ryoTitle(i))}<small>${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}</small></span>${st}</button>`
+    return `<div class="ryorow"><button data-ryo="${i}"><span class="no">${i + 1}</span><span class="tt">${esc(ryoTitle(i))}<small>${sp ? modeName(sp.mode) + '・' + LEVEL_JA[sp.level] : ''}</small></span>${st}</button>`
       + `${ryoAdmin ? `<button class="ed" data-rye="${i}" aria-label="編集">✏️</button>` : ''}</div>`;
   };
   const waiting = !RYOMON.length && RECO() && !ryoFetchedAt;
@@ -769,7 +772,7 @@ function showReco(reload) {
   const day = ms => { if (!ms) return ''; const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const row = (r, i) => {
     const sp = decode(r.id);
-    return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : '読めないID'}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
+    return `<div class="rcrow"><span class="cnt">💎${r.n}</span><span class="tt">${sp ? modeName(sp.mode) + '・' + LEVEL_JA[sp.level] : '読めないID'}<small>${day(r.last)}${r.last ? '・' : ''}${esc(r.id)}</small></span>`
       + `${sp ? `<button data-rco="${i}">開く</button><button data-rca="${i}">追加</button>` : ''}`
       + `<button class="del" data-rcd="${i}">${recoArmed === r.id ? '消す？' : '削除'}</button></div>`;
   };
@@ -820,7 +823,7 @@ function showRyoForm(id, back) {
   const i = RYOMON.findIndex(q => q.id === id), q = i >= 0 ? RYOMON[i] : null;
   const sp = decode(id);
   openSheet(`<div class="ryosheet ryoform"><h2>💎 ${q ? '良問を編集' : '良問集に追加'}</h2>
-    <div class="hint">${sp ? MODE_JA[sp.mode] + '・' + LEVEL_JA[sp.level] : ''}${q ? `・${i + 1}問目` : `・${RYOMON.length + 1}問目として追加`}<br><span style="font-size:10.5px">${esc(id)}</span></div>
+    <div class="hint">${sp ? modeName(sp.mode) + '・' + LEVEL_JA[sp.level] : ''}${q ? `・${i + 1}問目` : `・${RYOMON.length + 1}問目として追加`}<br><span style="font-size:10.5px">${esc(id)}</span></div>
     <label class="rfl" for="rfT">見出し（一覧と出題中に表示）</label>
     <input class="rfin" id="rfT" maxlength="40" placeholder="例：飛行で殴るか、待つか" value="${esc(q ? q.title : '')}">
     <label class="rfl" for="rfN">ひとこと（解いた後に表示・なくてもよい）</label>
@@ -1526,7 +1529,7 @@ function puzzleText(withAnswer) {
   const handTxt = side => P.mode === 'basic' ? '' : (side === 1 && isRead(P.mode))
     ? ` 土地${P.lands[1]} 手札1枚（${P.scen.map(scenShort).join('／')} のどれか・均等）`
     : ` 土地${P.lands[side]} 手札${P.hand[side].length ? P.hand[side].length + '枚 ' + P.hand[side].map(cname).join('・') : '0枚'}`;
-  const L = [`【殴り算】${MODE_JA[P.mode]}・${LEVEL_JA[P.level]}`,
+  const L = [`【殴り算】${modeName(P.mode)}・${LEVEL_JA[P.level]}`,
     `相手 ライフ${P.life[1]}${handTxt(1)}`, `　${crLine(1)}`,
     `あなた ライフ${P.life[0]}${handTxt(0)}`, `　${crLine(0)}`,
     'Q. どの生物で攻撃する？（あなたのターン・戦闘フェイズ）'];
@@ -1558,7 +1561,7 @@ function showStats() {
   const sum = m => LEVELS.reduce((a, l) => ({ n: a.n + stats[m][l].n, best: a.best + stats[m][l].best }), { n: 0, best: 0 });
   document.getElementById('sheet').innerHTML = `<h2>📊 成績（正解率）</h2>
     <table class="stbl"><tr><th></th>${LEVELS.map(l => `<th>${LEVEL_JA[l]}</th>`).join('')}<th>合計</th></tr>
-    ${ALL_MODES.map(m => `<tr><td>${MODE_JA[m]}</td>${LEVELS.map(l => `<td>${cell(stats[m][l])}</td>`).join('')}<td>${cell(sum(m))}</td></tr>`).join('')}</table>
+    ${ALL_MODES.map(m => `<tr><td>${modeName(m)}</td>${LEVELS.map(l => `<td>${cell(stats[m][l])}</td>`).join('')}<td>${cell(sum(m))}</td></tr>`).join('')}</table>
     <div class="hint">復習待ち：<b>${review.length}</b>問（間違えた問題がたまり、復習で正解すると消えます）。復習中の解答は成績に含めません。</div>
     <button class="btn sec close" id="closeModal">閉じる</button>`;
   document.getElementById('modal').classList.add('show');
@@ -1795,9 +1798,9 @@ function rankingHtml() {
       : '<div class="rkst warn">このアカウントは閲覧のみの権限のため、記録をランキングに登録できません（参加するには、アプリのオーナーからメールで招待してもらう必要があります）。</div>')
     : (!mine && rk.state === 'ready' && RANK_MODES.some(x => bestRec[x].best > 0) ? '<div class="rkst">プレイヤー名を入れて「登録」を押すと、ランキングに載ります。</div>' : '');
   return `<h2>🏆 ランキング（むずかしい・最高連続正解）</h2>
-    <div class="rktabs">${RANK_MODES.map(x => { const e = expOf(x); return `<button data-rk="${x}" class="${x === m ? 'on' : ''}"><small>${e ? e.icon + e.code : '手札なし'}</small>${e ? MODE_JA[x].replace(e.icon || '🖖', '') : MODE_JA[x]}</button>`; }).join('')}</div>
+    <div class="rktabs">${RANK_MODES.map(x => { const e = expOf(x); return `<button data-rk="${x}" class="${x === m ? 'on' : ''}"><small>${e ? e.icon + e.code : '手札なし'}</small>${MODE_JA[x]}</button>`; }).join('')}</div>
     <div id="rkList">${rankListHtml()}</div>
-    <div class="rkme">${titleBadge(topBest())}あなた（${MODE_JA[m]}・むずかしい）：自己ベスト <b>${myBest(m)}</b>問　現在の連続 ${stats[m].hard.streak}問</div>
+    <div class="rkme">${titleBadge(topBest())}あなた（${modeName(m)}・むずかしい）：自己ベスト <b>${myBest(m)}</b>問　現在の連続 ${stats[m].hard.streak}問</div>
     <div class="pname">プレイヤー名<input id="pname" maxlength="16" placeholder="ランキングに表示する名前" value="${esc(playerName)}"><button id="pnameSave">登録</button></div>
     ${regNote}
     ${HOSTED && rk.uid ? `<div class="rkst">ログイン中${rk.gname ? '：' + esc(rk.gname) + '（あなたにだけ表示）' : ''}<button class="linkbtn" id="gLogout">ログアウト</button></div>` : ''}
@@ -1996,7 +1999,7 @@ function record(grade) {
           if (ok && st.streak > br.best) {
             br.best = st.streak; const d = new Date(); br.date = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
             store.set('cd_best', bestRec);
-            setTimeout(() => toast(`🏆 自己ベスト更新！ ${MODE_JA[puzzle.mode]}・むずかしい 連続${br.best}問`), 400);
+            setTimeout(() => toast(`🏆 自己ベスト更新！ ${modeName(puzzle.mode)}・むずかしい 連続${br.best}問`), 400);
             if (RANK_MODES.includes(puzzle.mode)) ensureRanking().then(pushMine);
           }
           // 演出は「実際の連続正解でその数に届いた最初の1回」に出す（過去の記録から先に付いた称号も含む）
@@ -2023,12 +2026,14 @@ const EXPANSIONS = [
   { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', color: ['#3f6fd8', '#7a4fd0'], modes: TRK_MODES, locked: false },
 ];
 const expOf = m => EXPANSIONS.find(x => x.modes.includes(m));
+// 画面・共有文に出すモード名（セットのモードはセットコードを付ける。例：TRK インスタント）
+const modeName = m => { const x = expOf(m); return x ? `${x.code} ${MODE_JA[m]}` : MODE_JA[m]; };
 const unlocks = store.get('cd_unlock', {});   // 解放したセット（将来、購入の確認と合わせて使う）
 const isUnlocked = x => !x.locked || !!unlocks[x.id];
 const modeLocked = m => { const x = expOf(m); return !!x && !isUnlocked(x); };
 function renderSeg() {
   const x = expOf(mode);   // セットのモードは、難易度の行にセットコードを付ける
-  document.getElementById('selBtn').innerHTML = `<span style="min-width:0"><span class="m">${x ? MODE_JA[mode].replace(x.icon || '🖖', '') : MODE_JA[mode]}</span><span class="lv">${x ? x.icon + x.code + '・' : ''}${LEVEL_JA[level]}</span></span><span class="arw">▼</span>`;
+  document.getElementById('selBtn').innerHTML = `<span style="flex:1;min-width:0"><span class="m">${MODE_JA[mode]}</span><span class="lv">${x ? `<b>${x.code}</b>` : ''}${LEVEL_JA[level]}</span></span><span class="arw">▼</span>`;
   document.getElementById('selBtn').onclick = openSelect;
 }
 function openSelect() {
@@ -2041,7 +2046,7 @@ function openSelect() {
     const xbox = `<div class="xbox ${on ? 'on' : ''} ${open ? '' : 'locked'}" style="${X.color ? `--x1:${X.color[0]};--x2:${X.color[1]}` : '--x1:#5a6090;--x2:#5a6090'}">
       <div class="xchips">${EXPANSIONS.map(x => `<button data-x="${x.id}" class="${x.id === vx ? 'on' : ''}" style="${xc(x)}">${x.icon ? `<span class="ic">${x.icon}</span>` : ''}${x.code}${isUnlocked(x) ? '' : ' 🔒'}</button>`).join('')}</div>
       <div class="xn">${X.name}${open ? '' : ' <span style="font-size:11px;color:#ffd27a">🔒 未解放</span>'}</div>
-      <div class="seg mode">${X.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y].replace(X.icon || '🖖', '')}</button>`).join('')}</div>
+      <div class="seg mode">${X.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y]}</button>`).join('')}</div>
       ${on && !open ? `<div class="unlock"><span>このセットは解放すると遊べます</span><button data-unlock="${X.id}">解放する</button></div>` : ''}
     </div>`;
     openSheet(`<div class="selsheet"><h2>モードと難易度</h2>
