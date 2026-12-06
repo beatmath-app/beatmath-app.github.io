@@ -177,9 +177,9 @@ textarea.rfin{resize:vertical;min-height:90px}
 .rc-name{font-size:15px;font-weight:800;margin-top:2px}
 .rc-tag{position:absolute;right:14px;top:14px;font-size:11px;color:#cdb6ff;font-weight:800}
 .rc-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--sub)}
-.rktabs{display:flex;gap:6px;margin:10px 0 8px}
-.rktabs button{flex:1;min-width:0;padding:6px 0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub);font:inherit;font-weight:700;font-size:11px;letter-spacing:-.03em;line-height:1.25;white-space:nowrap;overflow:hidden}
-.rktabs button small{display:block;font-size:9.5px;font-weight:800;opacity:.8}
+.rktabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0 8px}
+.rktabs button{min-width:0;padding:8px 2px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub);font:inherit;font-weight:700;font-size:min(12px,3.1vw);letter-spacing:-.04em;line-height:1.2;white-space:nowrap;overflow:hidden}
+.rktabs button small{font-size:min(10.5px,2.7vw);font-weight:800;opacity:.8}
 .rktabs button.on{background:var(--spell);color:#1d1030;border-color:var(--spell)}
 .rk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .rk li{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
@@ -1805,7 +1805,7 @@ function rankingHtml() {
       : '<div class="rkst warn">このアカウントは閲覧のみの権限のため、記録をランキングに登録できません（参加するには、アプリのオーナーからメールで招待してもらう必要があります）。</div>')
     : (!mine && rk.state === 'ready' && RANK_MODES.some(x => bestRec[x].best > 0) ? '<div class="rkst">プレイヤー名を入れて「登録」を押すと、ランキングに載ります。</div>' : '');
   return `<h2>🏆 ランキング（むずかしい・最高連続正解）</h2>
-    <div class="rktabs">${RANK_MODES.map(x => { const e = expOf(x); return `<button data-rk="${x}" class="${x === m ? 'on' : ''}"><small>${e ? e.icon + e.code : '手札なし'}</small>${MODE_JA[x]}</button>`; }).join('')}</div>
+    <div class="rktabs">${rkTabs(m)}</div>
     <div id="rkList">${rankListHtml()}</div>
     <div class="rkme">${titleBadge(topBest())}あなた（${modeName(m)}・むずかしい）：自己ベスト <b>${myBest(m)}</b>問　現在の連続 ${stats[m].hard.streak}問</div>
     <div class="pname">プレイヤー名<input id="pname" maxlength="16" placeholder="ランキングに表示する名前" value="${esc(playerName)}"><button id="pnameSave">登録</button></div>
@@ -2033,6 +2033,11 @@ const EXPANSIONS = [
   { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', color: ['#3f6fd8', '#7a4fd0'], modes: TRK_MODES, locked: false },
 ];
 const expOf = m => EXPANSIONS.find(x => x.modes.includes(m));
+// ランキングのタブ：1行目に基本と最初のセット、2行目以降はセットごとに、その下にそろえて並べる（タブ名は1行）
+function rkTabs(m) {
+  const b = x => { const e = expOf(x); return `<button data-rk="${x}" class="${x === m ? 'on' : ''}">${e ? `<small>${e.icon}${e.code}</small> ` : '手札なし '}${MODE_JA[x]}</button>`; };
+  return EXPANSIONS.map((e, i) => (i ? '<span></span>' : b('basic')) + e.modes.filter(x => RANK_MODES.includes(x)).map(b).join('')).join('');
+}
 // 画面・共有文に出すモード名（セットのモードはセットコードを付ける。例：TRK インスタント）
 const modeName = m => { const x = expOf(m); return x ? `${x.code} ${MODE_JA[m]}` : MODE_JA[m]; };
 const unlocks = store.get('cd_unlock', {});   // 解放したセット（将来、購入の確認と合わせて使う）
