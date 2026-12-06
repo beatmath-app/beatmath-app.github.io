@@ -28,7 +28,6 @@
 @media (prefers-reduced-motion:reduce){.card.flyc{animation:none;translate:0 -9px}.card.flyc .fx.shadow{animation:none;translate:0 9px}}
 .card.dfc{opacity:.75}
 /* スター・トレック：カード名 */
-.card.trkc{height:118px}
 .card .cn{font-size:8.5px;line-height:1.2;color:#c9d2ee;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all;margin:1px 0 2px}
 .card.tokc{border-style:dotted}
 .chip.k4{background:#2b4a55;color:#cdf3ff}
@@ -898,19 +897,17 @@ const KW_DESC = { '飛行': '飛行か到達を持つクリーチャーでしか
   '接死': '1点でもダメージを与えたクリーチャーを破壊する（割り振りは1点で致死扱い）', 'トランプル': 'ブロッカーに致死ダメージを割り振った残りをプレイヤーに与えられる', '威迫': '2体以上でないとブロックできない', '警戒': '攻撃してもタップしない（相手のターンにブロックできる）',
   '絆魂': '与えたダメージぶんライフを得る', '破壊不能': 'ダメージや「破壊する」で死なない（タフネス0以下なら死ぬ）', '防衛': '攻撃できない', '呪禁': '相手の呪文の対象にならない', '護法': '相手の呪文の対象にするには、追加で{N}を払う必要がある', '速攻': '戦場に出たターンから攻撃できる',
   '単独攻撃不可': 'ほかのクリーチャーと一緒でないと攻撃できない', 'アーティファクト': 'アーティファクト・クリーチャー（アーティファクトを破壊する呪文の対象になる）', 'クリンゴン': 'クリンゴン（《アイデンティティの試練》の対象になる）' };
-// スター・トレックのカード名（「肩書き、名前」は名前だけ）
-const trkName = c => c && c.cid !== undefined ? TRK_CR[c.cid].ja : '';
-const trkShort = c => { const n = trkName(c); const k = n.lastIndexOf('、'); return k >= 0 ? n.slice(k + 1) : n; };
+// スター・トレックのクリーチャーは、カード名を出さない（P/Tとキーワード能力だけを使うので、名前があると誤解を招く）
 const TOKEN = { p: 1, t: 1, tok: true, fly: false, reach: false };
 function kwList(c) { const r = []; for (const [k, l] of KW_LABEL) if (c[k]) r.push(k === 'wd' ? `護法{${c.wd}}` : l); return r; }
 const isCre = id => !!id && /^C\d+$/.test(id);   // 手札のクリーチャー（C0, C1 …。《度胸の試練》COURAGE などと区別）
 const hcd = id => puzzle.hc[+id.slice(1)];
 function slotOf(id) { const d = hcd(id); let n = d.side === 0 ? puzzle.board.me.length : puzzle.board.op.length; for (const x of puzzle.hc) { if (x === d) break; if (x.side === d.side) n++; } return n; }
 function allCr(side) { const P = puzzle; const r = (side ? P.board.op : P.board.me).slice(); for (const d of P.hc || []) if (d.side === side) r.push(d); return r; }
-function creName(d) { const k = kwList(d).filter(x => x !== '速攻'); return d.cid !== undefined ? `${trkName(d)}（${d.haste ? '速攻' : '瞬速'}${d.p}/${d.t}${k.length ? '・' + k.join('・') : ''}）` : `${d.haste ? '速攻' : '瞬速'}クリーチャー ${d.p}/${d.t}${k.length ? '・' + k.join('・') : ''}`; }
+function creName(d) { const k = kwList(d).filter(x => x !== '速攻'); return `${d.haste ? '速攻' : '瞬速'}クリーチャー ${d.p}/${d.t}${k.length ? '・' + k.join('・') : ''}`; }
 const cname = id => isCre(id) ? `《${creName(hcd(id))}》` : `《${CARDS[id].ja}》`;
-const cshort = id => isCre(id) ? (hcd(id).cid !== undefined ? `${trkShort(hcd(id))}${hcd(id).p}/${hcd(id).t}` : `${hcd(id).haste ? '速攻' : '瞬速'}${hcd(id).p}/${hcd(id).t}`) : CARDS[id].ja;
-const cmana = id => isCre(id) ? (hcd(id).cid !== undefined ? TRK_CR[hcd(id).cid].mana || `{${hcd(id).cost}}` : `{${hcd(id).cost}}`) : CARDS[id].mana;
+const cshort = id => isCre(id) ? `${hcd(id).haste ? '速攻' : '瞬速'}${hcd(id).p}/${hcd(id).t}` : CARDS[id].ja;
+const cmana = id => isCre(id) ? `{${hcd(id).cost}}` : CARDS[id].mana;
 const minCost = id => CARDS[id].minCost || (id === 'REBUKE' ? 2 : CARDS[id].cost);
 // 唱えた呪文の名前（モード・X・キッカー・生け贄）
 function spellName(e) {
@@ -931,8 +928,7 @@ function creText(id) {
   const base = d.haste ? '速攻：戦場に出たターンから攻撃できる。自分のメインフェイズに唱える（戦闘前に出すかは「戦闘前に唱える」ボタンで選ぶ）'
     : '瞬速：インスタントと同じタイミングで唱えられる（相手の攻撃中に出してブロック、など）。出たターンは攻撃できない';
   const k = kwList(d).filter(x => x !== '速攻');
-  return base + (k.length ? '<br>' + k.map(l => `${l}：${KW_DESC[l.startsWith('護法') ? '護法' : l]}`).join('<br>') : '')
-    + (d.cid !== undefined ? `<br><span style="color:var(--sub)">${esc(TRK_CR[d.cid].en)}（P/Tとキーワード能力だけを使い、ほかの能力は無視）</span>` : '');
+  return base + (k.length ? '<br>' + k.map(l => `${l}：${KW_DESC[l.startsWith('護法') ? '護法' : l]}`).join('<br>') : '');
 }
 
 // 飛行：カードが浮いてゆっくり上下し、床に影が残る＋中央に光る翼／到達：中央に光る弓矢（矢は上向き）
@@ -951,8 +947,8 @@ function cardHtml(c, side, i, extra, tag, x, di) {
   // x：先打ちの後の一時的な効果（このターンだけ）
   const tmp = !x ? '' : [x.hex && !c.hx ? '呪禁' : '', x.tfly && !c.fly ? '飛行' : '', x.fs && !c.fs ? '先制攻撃' : '', x.tds ? '二段攻撃' : '', x.ttr && !c.tr ? 'トランプル' : '', x.ind && !c.ind ? '破壊不能' : '', x.prev ? '戦闘ダメージ軽減' : '', x.dmg ? `ダメージ${x.dmg}` : '', x.stun ? `スタン${x.stun}` : '']
     .filter(Boolean).map(l => `<span class="chip tmp">${l}${l.startsWith('ダメージ') || l.startsWith('スタン') ? '' : '（このターン）'}</span>`).join('');
-  const nm = c.cid !== undefined ? `<div class="cn">${esc(trkShort(c))}</div>` : c.tok ? '<div class="cn">士官トークン</div>' : '';
-  return `<div class="card ${extra || ''}${c.fly ? ' flyc' : ''}${puzzle && isTrk(puzzle.mode) ? ' trkc' : ''}${c.tok ? ' tokc' : ''}" data-i="${di === undefined ? i : di}">${tag ? `<span class="ttag">${tag}</span>` : ''}${fxHtml(c)}<div><div class="id">${NM[side][i]}</div>${nm}<div class="kw">${kwHtml(c)}${tmp}</div></div><div class="pt">${c.p}/${c.t}</div></div>`;
+  const nm = c.tok ? '<div class="cn">トークン</div>' : '';
+  return `<div class="card ${extra || ''}${c.fly ? ' flyc' : ''}${c.tok ? ' tokc' : ''}" data-i="${di === undefined ? i : di}">${tag ? `<span class="ttag">${tag}</span>` : ''}${fxHtml(c)}<div><div class="id">${NM[side][i]}</div>${nm}<div class="kw">${kwHtml(c)}${tmp}</div></div><div class="pt">${c.p}/${c.t}</div></div>`;
 }
 // ---------- 2段階（先打ち） ----------
 const sameT = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
@@ -998,11 +994,14 @@ function logHtml(ev) {
   const tg = t => t[0] === 'P' ? sideName(t[1]) : t[0] === 'S' ? (stack[t[1]] ? cname(stack[t[1]].c) : '呪文') : nm(t[0], t[1]);
   const out = []; let resp = false;
   for (const e of ev) {
-    if (e.t === 'cast') { if (e.by === 1) resp = true; stack.push(e); out.push(`<div class="sp">${e.resp ? '↳ 対応して ' : ''}${sideName(e.by)}：${spellName(e)}${e.sac !== undefined ? `（${nm(e.by, e.sac)}を生け贄）` : ''}${e.tg.length ? ' → ' + e.tg.map(tg).join('・') : 'を唱える'}</div>`); }
+    if (e.t === 'cast') { if (e.by === 1) resp = true; stack.push(e); out.push(`<div class="sp">${e.free ? '↳ マナを払わずに ' : e.resp ? '↳ 対応して ' : ''}${sideName(e.by)}：${spellName(e)}${e.sac !== undefined ? `（${nm(e.by, e.sac)}を生け贄）` : ''}${e.tg.length ? ' → ' + e.tg.map(tg).join('・') : 'を唱える'}</div>`); }
     else if (e.t === 'resolve') stack.pop();
     else if (e.t === 'fizzle') { stack.pop(); out.push(`<div class="fz">${cname(e.c)} は対象が不適正になり立ち消え</div>`); }
-    else if (e.t === 'gone') { stack.pop(); out.push(`<div class="fz">${cname(e.c)} は打ち消された</div>`); }
+    else if (e.t === 'gone') { stack.pop(); out.push(`<div class="fz">${cname(e.c)} は${e.ex ? '追放された' : '打ち消された'}</div>`); }
     else if (e.t === 'pay') out.push(`<div class="fz">${sideName(e.side)}は{${e.n}}を払い、${cname(e.c)}は打ち消されない</div>`);
+    else if (e.t === 'nopay') out.push(`<div class="fz">${sideName(e.side)}は{3}を払わない</div>`);
+    else if (e.t === 'exiled') out.push(`<div class="fz">${sideName(e.side)}は${cname(e.c)}を追放する</div>`);
+    else if (e.t === 'keep') out.push(`<div class="fz">${sideName(e.side)}は${cname(e.c)}を追放しない</div>`);
     else if (e.t === 'die') out.push(`<div class="d">${e.lib ? 'ライブラリーへ' : e.sac ? '生け贄' : '死亡'}：${nm(e.side, e.i)}</div>`);
     else if (e.t === 'enter') out.push(`<div class="sp">${nm(e.side, e.i)} が戦場に出た</div>`);
     else if (e.t === 'stun') out.push(`<div class="d">${nm(e.side, e.i)} をタップしてスタン・カウンター</div>`);
@@ -1139,13 +1138,16 @@ function lineHtml(line, outcome) {
           lines.push('<span class="d">' + Object.keys(by).map(a => `${by[a].join('＋')} が ${nm(b.side, +a)} をブロック`).join('、') + '</span>');
           break;
         }
-        case 'cast': lines.push(`<span class="sp">${e.resp ? '↳ 対応して ' : ''}${sideName(e.by)}：${spellName(e)}${e.sac !== undefined ? `（${nm(e.by, e.sac)}を生け贄）` : ''}${e.tg.length ? ' → ' + e.tg.map(tgName).join('・') : 'を唱える'}</span>`); stack.push(e); break;
+        case 'cast': lines.push(`<span class="sp">${e.free ? '↳ マナを払わずに ' : e.resp ? '↳ 対応して ' : ''}${sideName(e.by)}：${spellName(e)}${e.sac !== undefined ? `（${nm(e.by, e.sac)}を生け贄）` : ''}${e.tg.length ? ' → ' + e.tg.map(tgName).join('・') : 'を唱える'}</span>`); stack.push(e); break;
         case 'enter': nm(e.side, e.i); alive[e.side][e.i] = true; shown[e.side][e.i] = true; lines.push(`<span class="sp">${nm(e.side, e.i)} が戦場に出た</span>`); break;
         case 'resolve': { const x = stack.pop(); if (x && (x.c === 'FLIGHT' || x.c === 'VEIL')) { const t = x.tg[0]; if (alive[t[0]][t[1]]) ctr[t[0]][t[1]]++; } break; }
         case 'ctr': if (alive[e.side][e.i]) ctr[e.side][e.i]++; break;
         case 'fizzle': stack.pop(); lines.push(`<span class="fz">${cname(e.c)} は対象が不適正になり立ち消え</span>`); break;
-        case 'gone': stack.pop(); lines.push(`<span class="fz">${cname(e.c)} は打ち消された</span>`); break;
+        case 'gone': stack.pop(); lines.push(`<span class="fz">${cname(e.c)} は${e.ex ? '追放された' : '打ち消された'}</span>`); break;
         case 'pay': lines.push(`<span class="fz">${sideName(e.side)}は{${e.n}}を払い、${cname(e.c)}は打ち消されない</span>`); break;
+        case 'nopay': lines.push(`<span class="fz">${sideName(e.side)}は{3}を払わない</span>`); break;
+        case 'exiled': lines.push(`<span class="fz">${sideName(e.side)}は${cname(e.c)}を追放する</span>`); break;
+        case 'keep': lines.push(`<span class="fz">${sideName(e.side)}は${cname(e.c)}を追放しない</span>`); break;
         case 'stun': lines.push(`<span class="d">${nm(e.side, e.i)} をタップしてスタン・カウンター</span>`); break;
         case 'blink': lines.push(`<span class="sp">${nm(e.side, e.i)} を追放（終了ステップに戻る）</span>`); alive[e.side][e.i] = false; break;
         case 'return': alive[e.side][e.i] = true; ctr[e.side][e.i] = 0; lines.push(`<span class="sp">${nm(e.side, e.i)} が戦場に戻った</span>`); break;
@@ -1182,7 +1184,7 @@ function cardTextHtml(side) {
   const sn = stSnap(), L = sn ? sn.mana[side] : puzzle.lands[side];
   let warn = '';
   if (!castable(side, id)) warn = '<div class="warn">マナが足りないので唱えられません</div>';
-  else if (side === 0 && curHand(0).length > 1 && !sn) warn = '<div class="warn">土地は手札のどちらか1枚分しかありません（両方は唱えられない）</div>';
+  else if (side === 0 && curHand(0).length > 1 && !sn && L < curHand(0).reduce((t, h) => t + (isCre(h) ? hcd(h).cost : minCost(h)), 0)) warn = '<div class="warn">土地は手札のどちらか1枚分しかありません（両方は唱えられない）</div>';
   else if (id === 'BURST' && L >= 5) warn = '<div class="warn">土地5枚：キッカーを払って4点にできます</div>';
   else if (id === 'DIVINE' && L >= 4) warn = '<div class="warn">土地4枚：キッカーを払えます</div>';
   else if (id === 'REBUKE' && L < 5) warn = '<div class="warn">土地が5枚未満：タップ状態のクリーチャーにだけ唱えられます</div>';
@@ -1239,9 +1241,8 @@ function render() {
     ${fdn ? '・手札の呪文は、AIがお互い<b>最適なタイミング</b>で使う／使わない<br>' : ''}
     ・お互い新しいカードは引かず、土地も増えない<br>
     ・盤面の生物は<b>召喚酔いなし</b>
-    ${isTrk(P.mode) ? `<br>・カードは『スター・トレック』の実在カード。クリーチャーは<b>P/Tとキーワード能力</b>（とアーティファクト・クリンゴン・単独攻撃不可）だけを使い、<b>ほかの能力は無視</b><br>
+    ${isTrk(P.mode) ? `<br>・クリーチャーは『スター・トレック』のカードの<b>P/Tとキーワード能力</b>（とアーティファクト・クリンゴン・単独攻撃不可）だけを使う（カード名は出さない）。インスタントは実在カード<br>
     ・カードを引く効果は数えない。墓地にはカードがある前提（《度胸の試練》）<br>
-    ・《最優先指令だ》の{3}は、払えるなら払う<br>
     ・戦闘後に唱えた《プライオリティの試練》は、そのターンの終了ステップに戻る` : ''}
   </div>
   <div class="zone me">
@@ -1496,7 +1497,7 @@ function openShare() {
 }
 function puzzleText(withAnswer) {
   const P = puzzle;
-  const crLine = side => (side ? P.board.op : P.board.me).map((c, i) => `${NM[side][i]} ${c.cid !== undefined ? trkName(c) + ' ' : ''}${c.p}/${c.t}${kwList(c).length ? ' ' + kwList(c).join('・') : ''}${side === 1 && (P.tapped >> i & 1) ? '（タップ中）' : ''}`).join('　');
+  const crLine = side => (side ? P.board.op : P.board.me).map((c, i) => `${NM[side][i]} ${c.p}/${c.t}${kwList(c).length ? ' ' + kwList(c).join('・') : ''}${side === 1 && (P.tapped >> i & 1) ? '（タップ中）' : ''}`).join('　');
   const handTxt = side => P.mode === 'basic' ? '' : (side === 1 && isRead(P.mode))
     ? ` 土地${P.lands[1]} 手札1枚（${P.scen.map(scenShort).join('／')} のどれか・均等）`
     : ` 土地${P.lands[side]} 手札${P.hand[side].length ? P.hand[side].length + '枚 ' + P.hand[side].map(cname).join('・') : '0枚'}`;
@@ -1853,8 +1854,7 @@ function bind() {
   document.querySelectorAll('#oprow .card').forEach(el => el.onclick = () => {
     if (!answered && stage === 1 && preSel) { pickTarget(1, +el.dataset.i); return; }
     const c = puzzle.board.op[+el.dataset.i]; const ks = c ? kwList(c) : [];
-    const nm = c && c.cid !== undefined ? `《${trkName(c)}》 ` : '';
-    if (ks.length || nm) toast(nm + ks.map(l => `${l}：${kwDesc(l)}`).join(' ／ '), 3600);
+    if (ks.length) toast(ks.map(l => `${l}：${kwDesc(l)}`).join(' ／ '), 3600);
   });
   on('lgBtn', () => { showLegend = !showLegend; render(); });
   on('shareBtn', openShare);

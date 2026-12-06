@@ -43,8 +43,23 @@ const best = os => Math.max(...os.map(o => o.value));
   ok(opts(s, 1, 'ILLOGICAL').some(o => o.kick && o.cost === 4), 'キッカーを払えば打ち消せる'); }
 { const s = win(S({ me: [{ p: 2, t: 2 }], op: [{ p: 2, t: 2 }] }, [20, 20], [['JIM'], ['CONSIDER']], [7, 3]), 'w4');
   s.win.stack.push({ c: 'JIM', by: 0, tg: [[1, 0]], kick: false }); s.mana[0] = 3;
-  res(s, { c: 'CONSIDER', by: 1, tg: [['S', 0]], m: 0 }); ok(!s.win.stack[0].ctd && s.mana[0] === 0, '最優先指令だ：{3}を払えば打ち消されない');
-  s.mana[0] = 2; res(s, { c: 'CONSIDER', by: 1, tg: [['S', 0]], m: 0 }); ok(s.win.stack[0].ctd, '払えなければ打ち消される'); }
+  res(s, { c: 'CONSIDER', by: 1, tg: [['S', 0]], m: 0 }); ok(s.pend && s.pend.t === 'pay' && s.pend.side === 0, '最優先指令だ：{3}を払えるなら、払うかどうかをコントローラーが選ぶ');
+  s.dec = 0; const ch = U.children(s, 20); ok(ch.length === 2 && ch.some(c => c.ev.some(e => e.t === 'pay') && c.s.mana[0] === 0) && ch.some(c => c.ev.some(e => e.t === 'nopay') && c.ev.some(e => e.t === 'gone') && c.s.mana[0] === 3), '払う（マナ3→0）／払わない（打ち消される）の2択');
+  s.pend = null; s.mana[0] = 2; res(s, { c: 'CONSIDER', by: 1, tg: [['S', 0]], m: 0 }); ok(s.win.stack[0].ctd, '払えなければ打ち消される'); }
+// --- 何食わぬはったり ---
+{ const s = win(S({ me: [{ p: 2, t: 2 }], op: [{ p: 3, t: 3 }] }, [20, 20], [['BLUFF', 'JIM'], ['GOODDAY']], [2, 1]), 'w3');
+  s.win.stack.push({ c: 'GOODDAY', by: 1, tg: [[1, 0]], kick: false });
+  const o = opts(s, 0, 'BLUFF'); ok(o.length === 1 && o[0].tg[0][0] === 'S', 'はったり：相手のクリーチャーでない呪文を対象に');
+  res(s, { c: 'BLUFF', by: 0, tg: [['S', 0]] }); ok(s.pend && s.pend.t === 'exile' && s.pend.side === 1, '相手が追放するか選ぶ');
+  s.dec = 1; const ch = U.children(s, 20);
+  ok(ch.some(c => c.ev.some(e => e.t === 'exiled')), '追放する');
+  const keep = ch.find(c => c.s.pend && c.s.pend.t === 'free');
+  ok(keep, '追放しなければ、あなたが手札の呪文をただで唱えるか選ぶ');
+  keep.s.dec = 0; const ch2 = U.children(keep.s, 20);
+  ok(ch2.some(c => c.ev.some(e => e.t === 'cast' && e.c === 'JIM' && e.free) && c.s.mana[0] === 2), '《彼は死んだよ》をマナを払わずに唱えられる'); }
+{ const s = win(S({ me: [{ p: 2, t: 2 }], op: [{ p: 3, t: 3 }] }, [20, 20], [['BLUFF'], ['GOODDAY']], [2, 1]), 'w3');
+  s.win.stack.push({ c: 'GOODDAY', by: 1, tg: [[1, 0]], kick: false });
+  ok(opts(s, 0, 'BLUFF').length === 0, 'ほかに呪文がなければ、はったりは唱えない'); }
 { const o = R({ me: [{ p: 3, t: 3 }], op: [{ p: 2, t: 2 }] }, [20, 3], [['ILLOGICAL'], ['GOODDAY']], [2, 1]);
   ok(o.some(x => x.attackers && x.attackers.length && x.value > 900), '相手のトリックを打ち消して戦闘に勝つ読み'); }
 
@@ -83,7 +98,7 @@ const best = os => Math.max(...os.map(o => o.value));
 
 // --- シャカ（相手が選んで生け贄） ---
 { const s = win(S({ me: [{ p: 2, t: 2 }], op: [{ p: 3, t: 3, art: true, mv: 3 }, { p: 1, t: 1, art: true, mv: 1 }] }, [20, 20], [['DATHON'], []], [3, 0]), 'w4');
-  res(s, { c: 'DATHON', by: 0, tg: [], m: 1 }); ok(s.sacq === 1, 'アーティファクトが2つ：相手が選ぶ');
+  res(s, { c: 'DATHON', by: 0, tg: [], m: 1 }); ok(s.pend && s.pend.t === 'sac' && s.pend.side === 1, 'アーティファクトが2つ：相手が選ぶ');
   s.dec = 1; const ch = U.children(s, 20); ok(ch.length === 2, '生け贄の選択肢は2つ');
   const s2 = win(S({ me: [{ p: 2, t: 2 }], op: [{ p: 3, t: 3, art: true }, { p: 1, t: 1 }] }, [20, 20], [['DATHON'], []], [3, 0]), 'w4');
   res(s2, { c: 'DATHON', by: 0, tg: [], m: 1 }); ok(!s2.cr[1][0].alive && s2.cr[1][1].alive, 'アーティファクトが1つ：それを生け贄'); }

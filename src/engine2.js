@@ -26,33 +26,35 @@ const CARD_IDS = Object.keys(CARDS);
 // ---------- スター・トレック（TRK）：インスタントとクリーチャー ----------
 // modes: モード（m＝番号）。minCost: 唱えられる最小のマナ（コストが下がる・X があるカード）
 const TRK_CARDS = {
-  PHASERS:   { ja: 'フェイザーを構えて......', en: 'Set Phasers to . . .', mana: '{W}', cost: 1, mv: 1,
+  BLUFF:     { ja: '何食わぬはったり', en: 'Brazen Bluff', mana: '{R}{R}', cost: 2, mv: 2, r: 'R',
+    desc: '対戦相手の、クリーチャーでない呪文1つを対象とする。その呪文のコントローラーはそれを追放してもよい。追放しなかったら、あなたは手札のクリーチャーでない呪文1つを、マナ・コストを支払わずに唱えてもよい' },
+  PHASERS:   { ja: 'フェイザーを構えて......', en: 'Set Phasers to . . .', mana: '{W}', cost: 1, mv: 1, r: 'C',
     modes: [{ ja: 'スタン', desc: 'クリーチャー1体をタップし、スタン・カウンターを1個置く' }, { ja: '3点', desc: '攻撃クリーチャー1体に3点ダメージ' }] },
-  SHIELDS:   { ja: 'シールドを張れ！', en: 'Shields Up!', mana: '{1}{W}', cost: 2, mv: 2, desc: '自分のクリーチャー1体は、ターン終了時まで呪禁と破壊不能を得る。それに+1/+1カウンターを1個置く' },
-  NEEDS:     { ja: '多数の要求', en: 'The Needs of the Many', mana: '{1}{W}', cost: 2, mv: 2, sac: true,
+  SHIELDS:   { ja: 'シールドを張れ！', en: 'Shields Up!', mana: '{1}{W}', cost: 2, mv: 2, r: 'C', desc: '自分のクリーチャー1体は、ターン終了時まで呪禁と破壊不能を得る。それに+1/+1カウンターを1個置く' },
+  NEEDS:     { ja: '多数の要求', en: 'The Needs of the Many', mana: '{1}{W}', cost: 2, mv: 2, r: 'R', sac: true,
     desc: '追加コストとして自分のクリーチャー1体を生け贄に捧げる。ターン終了時まで、自分のクリーチャーは呪禁と破壊不能を、自分は呪禁を得る。このターン、自分に与えられるダメージをすべて軽減する' },
-  CONSIDER:  { ja: '最優先指令だ', en: 'Consider the Prime Directive', mana: '{2}{U}', cost: 3, mv: 3,
-    modes: [{ ja: '打ち消し', desc: '呪文1つを、そのコントローラーが{3}を支払わないかぎり打ち消す' }, { ja: 'スタン', desc: 'クリーチャー最大1体をタップし、スタン・カウンターを1個置く。カードを1枚引く' }] },
-  GUIDANCE:  { ja: '先導の失敗', en: 'Guidance Failure', mana: '{3}{U}', cost: 4, mv: 4, minCost: 3, desc: 'クリーチャー1体を、オーナーのライブラリーの一番上か一番下に置く。攻撃クリーチャーが対象なら{1}安くなる' },
-  ILLOGICAL: { ja: '非論理的だ', en: 'Highly Illogical', mana: '{1}{U}', cost: 2, mv: 2, kickCost: 2, desc: 'マナ総量2以下の呪文1つを打ち消す。キッカー{1}{U}を払っていれば、代わりに呪文1つを打ち消す' },
-  PRIORITY:  { ja: 'プライオリティの試練', en: 'Test of Priorities', mana: '{1}{U}', cost: 2, mv: 2, desc: '自分のクリーチャー1体を追放する。次の終了ステップの開始時に、それを戦場に戻す' },
-  GOODDAY:   { ja: '死ぬのに良き日', en: 'A Good Day to Die', mana: '{B}', cost: 1, mv: 1, desc: 'クリーチャー1体を+2/+0（ターン終了時まで）' },
-  EJECT:     { ja: 'ワープ・コア射出', en: 'Eject the Warp Core', mana: '{1}{B}', cost: 2, mv: 2, desc: 'クリーチャー1体を-2/-2（ターン終了時まで）。キッカー（自分のアーティファクトかクリーチャー1つを生け贄に捧げる）を払っていれば、代わりに-6/-6' },
-  JIM:       { ja: '彼は死んだよ', en: "He's Dead, Jim", mana: '{3}{B}', cost: 4, mv: 4, desc: 'クリーチャー1体を破壊する' },
-  IMPOSSIBLE:{ ja: '不可能な選択', en: 'Impossible Choice', mana: '{2}{B}', cost: 3, mv: 3,
+  CONSIDER:  { ja: '最優先指令だ', en: 'Consider the Prime Directive', mana: '{2}{U}', cost: 3, mv: 3, r: 'C',
+    modes: [{ ja: '打ち消し', desc: '呪文1つを、そのコントローラーが{3}を支払わないかぎり打ち消す（払うかどうかはコントローラーが選ぶ）' }, { ja: 'スタン', desc: 'クリーチャー最大1体をタップし、スタン・カウンターを1個置く。カードを1枚引く' }] },
+  GUIDANCE:  { ja: '先導の失敗', en: 'Guidance Failure', mana: '{3}{U}', cost: 4, mv: 4, r: 'C', minCost: 3, desc: 'クリーチャー1体を、オーナーのライブラリーの一番上か一番下に置く。攻撃クリーチャーが対象なら{1}安くなる' },
+  ILLOGICAL: { ja: '非論理的だ', en: 'Highly Illogical', mana: '{1}{U}', cost: 2, mv: 2, r: 'U', kickCost: 2, desc: 'マナ総量2以下の呪文1つを打ち消す。キッカー{1}{U}を払っていれば、代わりに呪文1つを打ち消す' },
+  PRIORITY:  { ja: 'プライオリティの試練', en: 'Test of Priorities', mana: '{1}{U}', cost: 2, mv: 2, r: 'U', desc: '自分のクリーチャー1体を追放する。次の終了ステップの開始時に、それを戦場に戻す' },
+  GOODDAY:   { ja: '死ぬのに良き日', en: 'A Good Day to Die', mana: '{B}', cost: 1, mv: 1, r: 'C', desc: 'クリーチャー1体を+2/+0（ターン終了時まで）' },
+  EJECT:     { ja: 'ワープ・コア射出', en: 'Eject the Warp Core', mana: '{1}{B}', cost: 2, mv: 2, r: 'C', desc: 'クリーチャー1体を-2/-2（ターン終了時まで）。キッカー（自分のアーティファクトかクリーチャー1つを生け贄に捧げる）を払っていれば、代わりに-6/-6' },
+  JIM:       { ja: '彼は死んだよ', en: "He's Dead, Jim", mana: '{3}{B}', cost: 4, mv: 4, r: 'C', desc: 'クリーチャー1体を破壊する' },
+  IMPOSSIBLE:{ ja: '不可能な選択', en: 'Impossible Choice', mana: '{2}{B}', cost: 3, mv: 3, r: 'U',
     modes: [{ ja: '破壊', desc: 'クリーチャー1体を破壊する。そのコントローラーは1/1の士官・クリーチャー・トークンを2体生成する' }, { ja: 'ライフ2点', desc: 'カードを2枚引き、各プレイヤーは2点のライフを失う' }] },
-  ENCOUNTER: { ja: '未知との遭遇', en: 'Encounter the Unknown', mana: '{1}{R}{R}', cost: 3, mv: 3, desc: '各クリーチャーと各プレイヤーに2点ダメージ（「シュート・トゥ・キル」のモード）' },
-  GENESIS:   { ja: 'ジェネシス効果', en: 'Genesis Effect', mana: '{4}{R}', cost: 5, mv: 5, desc: 'クリーチャー1体に6点ダメージ（自分の土地1つが新しい土地トークンに替わる。土地の数は変わらない）' },
-  KHAN:      { ja: 'カーーーーーーン！', en: 'Khaaaaaaaaaaaannn!', mana: '{X}{R}', cost: 1, mv: 1, minCost: 2, xSpell: true, desc: 'クリーチャー1体に、Xの2倍のダメージ' },
-  PERILS:    { ja: '過去の危機', en: 'Perils of the Past', mana: '{1}{R}', cost: 2, mv: 2,
+  ENCOUNTER: { ja: '未知との遭遇', en: 'Encounter the Unknown', mana: '{1}{R}{R}', cost: 3, mv: 3, r: 'R', desc: '各クリーチャーと各プレイヤーに2点ダメージ（「シュート・トゥ・キル」のモード）' },
+  GENESIS:   { ja: 'ジェネシス効果', en: 'Genesis Effect', mana: '{4}{R}', cost: 5, mv: 5, r: 'C', desc: 'クリーチャー1体に6点ダメージ（自分の土地1つが新しい土地トークンに替わる。土地の数は変わらない）' },
+  KHAN:      { ja: 'カーーーーーーン！', en: 'Khaaaaaaaaaaaannn!', mana: '{X}{R}', cost: 1, mv: 1, r: 'U', minCost: 2, xSpell: true, desc: 'クリーチャー1体に、Xの2倍のダメージ' },
+  PERILS:    { ja: '過去の危機', en: 'Perils of the Past', mana: '{1}{R}', cost: 2, mv: 2, r: 'C',
     modes: [{ ja: '+3/+2', desc: 'クリーチャー1体を+3/+2（ターン終了時まで）' }, { ja: 'アーティファクト破壊', desc: 'アーティファクト1つを破壊する' }] },
-  PLASMA:    { ja: 'プラズマ連鎖', en: 'Plasma Cascade', mana: '{2}{R}', cost: 3, mv: 3, desc: '任意の対象に3点ダメージ' },
-  REDALERT:  { ja: '非常警報！', en: 'Red Alert!', mana: '{2}{R}', cost: 3, mv: 3, minCost: 1, desc: '自分のクリーチャーは+2/+0（ターン終了時まで）。クリーチャーが自分を攻撃しているなら{2}安くなる' },
-  IDENTITY:  { ja: 'アイデンティティの試練', en: 'Test of Identity', mana: '{1}{R}', cost: 2, mv: 2, desc: 'クリンゴン1体を+1/+1し、二段攻撃を与える（ターン終了時まで）' },
-  DATHON:    { ja: 'ダソンとピカード、エル・アドレルにて', en: 'Dathon and Picard at El-Adrel', mana: '{2}{G}', cost: 3, mv: 3,
+  PLASMA:    { ja: 'プラズマ連鎖', en: 'Plasma Cascade', mana: '{2}{R}', cost: 3, mv: 3, r: 'C', desc: '任意の対象に3点ダメージ' },
+  REDALERT:  { ja: '非常警報！', en: 'Red Alert!', mana: '{2}{R}', cost: 3, mv: 3, r: 'U', minCost: 1, desc: '自分のクリーチャーは+2/+0（ターン終了時まで）。クリーチャーが自分を攻撃しているなら{2}安くなる' },
+  IDENTITY:  { ja: 'アイデンティティの試練', en: 'Test of Identity', mana: '{1}{R}', cost: 2, mv: 2, r: 'U', desc: 'クリンゴン1体を+1/+1し、二段攻撃を与える（ターン終了時まで）' },
+  DATHON:    { ja: 'ダソンとピカード、エル・アドレルにて', en: 'Dathon and Picard at El-Adrel', mana: '{2}{G}', cost: 3, mv: 3, r: 'C',
     modes: [{ ja: '+3/+3', desc: 'クリーチャー1体を+3/+3し、トランプルを与える（ターン終了時まで）' }, { ja: '生け贄', desc: '対戦相手は、トークンでないアーティファクト1つを（相手が選んで）生け贄に捧げる' }] },
-  DOCTOR:    { ja: 'いや、私は医者であって......', en: "I'm a Doctor, Not a . . .", mana: '{G}', cost: 1, mv: 1, desc: '自分のクリーチャー1体に+1/+1カウンターを1個置き、アンタップする。ターン終了時まで+1/+1' },
-  COURAGE:   { ja: '度胸の試練', en: 'Test of Courage', mana: '{G}', cost: 1, mv: 1,
+  DOCTOR:    { ja: 'いや、私は医者であって......', en: "I'm a Doctor, Not a . . .", mana: '{G}', cost: 1, mv: 1, r: 'C', desc: '自分のクリーチャー1体に+1/+1カウンターを1個置き、アンタップする。ターン終了時まで+1/+1' },
+  COURAGE:   { ja: '度胸の試練', en: 'Test of Courage', mana: '{G}', cost: 1, mv: 1, r: 'U',
     modes: [{ ja: '2点回復', desc: '墓地のカード1枚を追放し、2点のライフを得る' }, { ja: 'アーティファクト破壊', desc: 'マナ総量3以下のアーティファクト1つを破壊する' }] },
 };
 for (const id of Object.keys(TRK_CARDS)) {
@@ -709,7 +711,7 @@ function cloneCr(c) {
 function clone(s) {
   return {
     ply: s.ply, act: s.act, life: s.life.slice(), hand: [s.hand[0].slice(), s.hand[1].slice()], lands: s.lands, mana: s.mana.slice(), phase: s.phase,
-    quiet: s.quiet, pp: s.pp, tkey: s.tkey, pl: s.pl, sacq: s.sacq,
+    quiet: s.quiet, pp: s.pp, tkey: s.tkey, pl: s.pl, pend: s.pend ? Object.assign({}, s.pend) : null,
     cr: [s.cr[0].map(cloneCr), s.cr[1].map(cloneCr)],
     atk: s.atk, blk: s.blk ? s.blk.slice() : null,
     win: s.win ? { prio: s.win.prio, passes: s.win.passes, stack: s.win.stack.map(cloneSt) } : null,
@@ -722,7 +724,7 @@ function cloneSt(x) {
   if (x.m !== undefined) y.m = x.m;
   if (x.x) y.x = x.x;
   if (x.sac !== undefined) y.sac = x.sac;
-  if (x.ctd) y.ctd = true;
+  if (x.ctd) y.ctd = x.ctd;
   return y;
 }
 // プレイヤーの状態（ターン終了時まで）：s.pl のビット。PL_PREV＝そのプレイヤーへのダメージを軽減、PL_HEX＝そのプレイヤーは呪禁
@@ -978,6 +980,9 @@ function trkOptions(s, by, id, out) {
       for (const k of oppSpells()) add([['S', k]], C.cost, { m: 0 });
       for (const i of stunTargets()) add([[opp, i]], C.cost, { m: 1 });
       break;
+    case 'BLUFF':   // 手札にほかのクリーチャーでない呪文があるときだけ意味がある
+      if (s.hand[by].some(h => h !== 'BLUFF' && !isCreatureCard(h))) for (const k of oppSpells()) if (!isCreatureCard(s.win.stack[k].c)) add([['S', k]], C.cost);
+      break;
     case 'ILLOGICAL':
       for (const k of oppSpells()) {
         if (spellMV(s.win.stack[k]) <= 2) add([['S', k]], C.cost);
@@ -1037,6 +1042,7 @@ function legalTarget(s, by, id, tg, x) {
   if (tg[0] === 'S') {   // 呪文が対象（打ち消し）
     const y = s.win && s.win.stack[tg[1]];
     if (!y || y.ctd) return false;
+    if (id === 'BLUFF') return !isCreatureCard(y.c) && y.by !== by;
     return id !== 'ILLOGICAL' || x.kick || spellMV(y) <= 2;
   }
   const [side, i] = tg, c = s.cr[side][i];
@@ -1133,11 +1139,12 @@ function resolveTrk(s, x, ev, cr, tg0) {
     case 'CONSIDER':
       if (x.m === 0) {
         const y = s.win.stack[tg0[1]];
-        if (s.mana[y.by] >= 3) { s.mana[y.by] -= 3; ev.push({ t: 'pay', side: y.by, n: 3, c: y.c }); }
+        if (s.mana[y.by] >= 3) s.pend = { t: 'pay', side: y.by, k: tg0[1] };   // 払うかどうかはコントローラーが選ぶ
         else { y.ctd = true; ev.push({ t: 'countered', c: y.c, by: y.by }); }
       } else if (tg0) stunC(s, tg0[0], tg0[1], ev);
       break;
     case 'ILLOGICAL': { const y = s.win.stack[tg0[1]]; y.ctd = true; ev.push({ t: 'countered', c: y.c, by: y.by }); break; }
+    case 'BLUFF': { const y = s.win.stack[tg0[1]]; s.pend = { t: 'exile', side: y.by, k: tg0[1], by }; break; }
     case 'GUIDANCE': { const c = cr(tg0); c.alive = false; ev.push({ t: 'die', side: tg0[0], i: tg0[1], lib: true }); break; }
     case 'PRIORITY': { const c = cr(tg0); c.alive = false; c.blink = true; ev.push({ t: 'blink', side: tg0[0], i: tg0[1] }); break; }
     case 'EJECT': { const c = cr(tg0), d = x.kick ? 6 : 2; c.tp -= d; c.tt -= d; break; }
@@ -1168,7 +1175,7 @@ function resolveTrk(s, x, ev, cr, tg0) {
       else {
         const arts = []; s.cr[opp].forEach((c, i) => { if (c.alive && isArt(c) && !c.k.tok) arts.push(i); });
         if (arts.length === 1) { s.cr[opp][arts[0]].alive = false; ev.push({ t: 'die', side: opp, i: arts[0], sac: true }); }
-        else if (arts.length > 1) s.sacq = opp;   // どれを生け贄にするかは相手が選ぶ（次の決定）
+        else if (arts.length > 1) s.pend = { t: 'sac', side: opp };   // どれを生け贄にするかは相手が選ぶ（次の決定）
       }
       break;
     case 'COURAGE':
@@ -1318,11 +1325,11 @@ function advance(s, ev, maxPly) {
           openWindow(s, s.phase);
         }
         const w = s.win;
-        if (s.sacq >= 0) { s.dec = s.sacq; return s; }   // 生け贄にするアーティファクトを選ぶ
+        if (s.pend) { s.dec = s.pend.side; return s; }   // 呪文の解決中の選択（生け贄・{3}を払うか・追放するか・ただで唱えるか）
         if (w.passes >= 2) {
           if (w.stack.length === 0) { nextPhase(s, ev); continue; }
           const x = w.stack.pop();
-          if (x.ctd) { ev.push({ t: 'gone', by: x.by, c: x.c }); w.passes = 0; w.prio = s.act; continue; }   // 打ち消された呪文
+          if (x.ctd) { ev.push({ t: 'gone', by: x.by, c: x.c, ex: x.ctd === 'x' }); w.passes = 0; w.prio = s.act; continue; }   // 打ち消された（追放された）呪文
           resolveSpell(s, x, ev);
           w.passes = 0; w.prio = s.act;
           continue;
@@ -1381,14 +1388,7 @@ function vanillaValue(s, maxPly) {
 function childThunks(s, maxPly) {
   const out = [];
   const mk = build => out.push(() => { const [ns, ev] = build(); delete ns.dec; return { ev, s: advance(ns, ev, maxPly) }; });
-  if (s.sacq >= 0) {   // 生け贄にするアーティファクトを選ぶ（シャカ）
-    const sd = s.sacq;
-    s.cr[sd].forEach((c, i) => {
-      if (!c.alive || !isArt(c) || c.k.tok) return;
-      mk(() => { const ns = clone(s); ns.sacq = -1; ns.cr[sd][i].alive = false; return [ns, [{ t: 'die', side: sd, i, sac: true }]]; });
-    });
-    return out;
-  }
+  if (s.pend) { pendOptions(s, mk); return out; }
   switch (s.phase) {
     case 'w1': case 'w2': case 'w3': case 'w4': {
       const p = s.win.prio;
@@ -1471,6 +1471,50 @@ function castEv(p, o, resp) {
   if (o.sac !== undefined) e.sac = o.sac;
   return e;
 }
+// 呪文の解決中の選択（s.pend）。t: sac＝生け贄にするアーティファクト（シャカ）、pay＝{3}を払うか（最優先指令だ）、
+// exile＝対象の呪文を追放するか（何食わぬはったり）、free＝手札の呪文をただで唱えるか（何食わぬはったり）
+function pendOptions(s, mk) {
+  const q = s.pend, sd = q.side;
+  const done = ns => { ns.pend = null; return ns; };
+  switch (q.t) {
+    case 'sac':
+      s.cr[sd].forEach((c, i) => {
+        if (!c.alive || !isArt(c) || c.k.tok) return;
+        mk(() => { const ns = done(clone(s)); ns.cr[sd][i].alive = false; return [ns, [{ t: 'die', side: sd, i, sac: true }]]; });
+      });
+      break;
+    case 'pay': {
+      const y = s.win.stack[q.k];
+      mk(() => { const ns = done(clone(s)); ns.mana[sd] -= 3; return [ns, [{ t: 'pay', side: sd, n: 3, c: y.c }]]; });
+      mk(() => { const ns = done(clone(s)); ns.win.stack[q.k].ctd = true; return [ns, [{ t: 'nopay', side: sd, c: y.c }]]; });
+      break;
+    }
+    case 'exile': {
+      const y = s.win.stack[q.k];
+      mk(() => { const ns = done(clone(s)); ns.win.stack[q.k].ctd = 'x'; return [ns, [{ t: 'exiled', side: sd, c: y.c }]]; });
+      mk(() => {
+        const ns = done(clone(s));
+        if (freeOptions(ns, q.by).length) ns.pend = { t: 'free', side: q.by };
+        return [ns, [{ t: 'keep', side: sd, c: y.c }]];
+      });
+      break;
+    }
+    case 'free':
+      mk(() => [done(clone(s)), []]);   // 唱えない
+      for (const o of freeOptions(s, sd)) mk(() => { const ns = done(clone(s)), ev = []; payCast(ns, sd, o, ev); ev.unshift(Object.assign(castEv(sd, o, true), { free: true })); return [ns, ev]; });
+      break;
+  }
+}
+// 手札のクリーチャーでない呪文を、マナ・コストを支払わずに唱える候補（護法の追加コストは払う。X は 0 になるので X 呪文は除く）
+function freeOptions(s, by) {
+  const M = s.mana[by], res = [];
+  for (const id of new Set(s.hand[by])) {
+    if (isCreatureCard(id) || id === 'KHAN' || id === 'BLUFF') continue;
+    const os = []; s.mana[by] = 99; instantOptions(s, by, id, os); s.mana[by] = M;
+    for (const o of os) { const w = wardCost(s, by, o.tg); if (w <= M) res.push(Object.assign({}, o, { cost: w })); }
+  }
+  return res;
+}
 function children(s, maxPly) { return childThunks(s, maxPly).map(f => f()); }
 
 function heuristic(s) {
@@ -1493,8 +1537,8 @@ function keyRest(s) {
       + (c.stun ? 'z' + c.stun : '') + (c.tds ? 'D' : '') + (c.ttr ? 'R' : '') + ';' : c.blink ? 'b;' : c.used ? 'X;' : 'x;';
   }
   if (s.pl) k += '|P' + s.pl;
-  if (s.sacq >= 0) k += '|S' + s.sacq;
-  if (s.win) k += '|' + s.win.prio + s.win.passes + s.win.stack.map(x => x.c + x.by + JSON.stringify(x.tg) + (x.m !== undefined ? 'm' + x.m : '') + (x.x ? 'x' + x.x : '') + (x.kick ? 'k' : '') + (x.ctd ? 'c' : '')).join('/');
+  if (s.pend) k += '|Q' + s.pend.t + s.pend.side + (s.pend.k !== undefined ? ',' + s.pend.k : '');
+  if (s.win) k += '|' + s.win.prio + s.win.passes + s.win.stack.map(x => x.c + x.by + JSON.stringify(x.tg) + (x.m !== undefined ? 'm' + x.m : '') + (x.x ? 'x' + x.x : '') + (x.kick ? 'k' : '') + (x.ctd ? 'c' + x.ctd : '')).join('/');
   return k;
 }
 
@@ -1662,7 +1706,7 @@ function initialState(board, life, hand, lands, tappedOp) {
   const s = {
     ply: 0, act: 0, life: life.slice(), hand: [hand[0].slice(), hand[1].slice()], lands: lands.slice(), mana: lands.slice(), phase: 'atk',
     quiet: true, pp: false,   // quiet: このターンまだ誰も攻撃も呪文もしていない / pp: 前のターンがそうだった
-    cr: [board.me.map(newCreature), board.op.map(newCreature)], atk: 0, blk: null, win: null, pl: 0, sacq: -1,
+    cr: [board.me.map(newCreature), board.op.map(newCreature)], atk: 0, blk: null, win: null, pl: 0, pend: null,
   };
   for (const id of Object.keys(HC)) {
     const H = HC[id], c = newCreature(Object.assign({}, H, { hs: H.haste }));
@@ -1858,13 +1902,17 @@ function randHandCreature(side) {
 // 先打ちのモード・X・生け贄・キッカー（スター・トレック）も区別する（ファウンデーションズの問題では付かない）
 const preSuf = pr => (pr.m !== undefined ? 'm' + pr.m : '') + (pr.x ? 'x' + pr.x : '') + (pr.sac !== undefined ? 's' + pr.sac : '') + (pr.kick && CARDS[pr.card] && CARDS[pr.card].set === 'trk' ? 'k' : '');
 // ---------- スター・トレックの盤面・手札 ----------
-const TRK_W = { C: 4, U: 3, R: 1.5, M: 1 };   // 出やすさ（リミテッドで見かける頻度の目安）
-function pickTrk(list) {
-  const tot = list.reduce((t, c) => t + TRK_W[c.r], 0);
+// 出やすさ：1パックに入る1枚あたりの期待枚数の比（Forge のブースター構成から）。
+// コモン 約7.8枚/81種、アンコモン 約3.9枚/110種、レア 約1.1枚/80種、神話レア 約0.16枚/25種 → 1種あたり 15 : 5.5 : 2.2 : 1
+const TRK_W = { C: 15, U: 5.5, R: 2.2, M: 1 };
+function pickTrk(list, w = c => TRK_W[c.r]) {
+  const tot = list.reduce((t, c) => t + w(c), 0);
   let r = Math.random() * tot;
-  for (const c of list) if ((r -= TRK_W[c.r]) < 0) return c;
+  for (const c of list) if ((r -= w(c)) < 0) return c;
   return list[list.length - 1];
 }
+// インスタントもレアリティの比で選ぶ
+const pickId = ids => SET === 'trk' ? pickTrk(ids, id => TRK_W[CARDS[id].r]) : ids[rint(0, ids.length - 1)];
 // 盤面のクリーチャー（エンジンが使う能力値とキーワード＋表示用の cid）
 function trkBoardCr(c) {
   const o = { cid: c.cid, p: c.p, t: c.t, fly: !!c.fly, reach: !!c.reach };
@@ -2006,7 +2054,11 @@ function randMyHand(L, hc) {
   const hand = [];
   let inst = null, cre = null;
   const ids = poolIds();
-  if (Math.random() < L.handP[0]) inst = ids[rint(0, ids.length - 1)];
+  if (Math.random() < L.handP[0]) inst = pickId(ids);
+  if (inst === 'BLUFF') {   // 何食わぬはったり：ただで唱える呪文がもう1枚ある手札にする
+    const other = pickId(ids.filter(x => x !== 'BLUFF' && x !== 'KHAN'));
+    return { hand: ['BLUFF', other], lands: rint(Math.max(2, minCostOf(other)), 5) };
+  }
   if (Math.random() < L.creatureP[0]) cre = SET === 'trk' ? trkHandCr(0) : randHandCreature(0);
   if (inst && cre && (inst === 'REBUKE' || CARDS[inst].minCost)) inst = null;   // コストが変わる呪文はクリーチャーと組み合わせない
   let lands;
@@ -2036,6 +2088,7 @@ function noTarget(id, side, board, hc, hands) {
     const ownCr = (side === 0 ? board.me : board.op).concat(hc.filter(c => c.side === side));
     switch (id) {
       case 'ILLOGICAL': return !theirs.some(x => x);                       // 打ち消す呪文が相手の手札にない
+      case 'BLUFF': return !theirs.some(x => x && !/^C\d+$/.test(x)) || !mine.some(x => x && x !== 'BLUFF' && !/^C\d+$/.test(x));   // 相手のクリーチャーでない呪文と、自分のもう1枚の呪文が要る
       case 'IDENTITY': return !ownCr.some(c => c.kl);                      // 自分のクリンゴンがいない
       case 'PHASERS': case 'GUIDANCE': case 'EJECT': case 'JIM': case 'GENESIS': case 'KHAN': return foes.length === 0;
       case 'CONSIDER': return foes.length === 0 && !theirs.some(x => x);
@@ -2066,7 +2119,11 @@ function tryPuzzle(levelName, lazy = false) {
   if (Math.random() < L.handP[1]) {
     // 相手の手札も必ず唱えられる土地の枚数にする
     if (Math.random() < L.creatureP[1]) { const c = SET === 'trk' ? trkHandCr(1) : randHandCreature(1); opHand.push('C' + hc.length); hc.push(c); opLands = rint(c.cost, 5); }
-    else { const ids = poolIds(), id = ids[rint(0, ids.length - 1)]; opHand.push(id); const c = minCostOf(id); opLands = rint(Math.min(5, c), 5); }
+    else {
+      const ids = poolIds(), id = pickId(ids); opHand.push(id); let c = minCostOf(id);
+      if (id === 'BLUFF') { const o = pickId(ids.filter(x => x !== 'BLUFF' && x !== 'KHAN')); opHand.push(o); c = Math.max(c, minCostOf(o)); }
+      opLands = rint(Math.min(5, c), 5);
+    }
   }
   if (!mine.hand.length && !opHand.length) return null;
   const life = [rint(L.life[0], L.life[1]), rint(L.life[0], L.life[1])];
@@ -2142,7 +2199,7 @@ function tryRead(levelName, lazy = false) {
       cards.push('C' + hc.length); hc.push(c);
     } else {
       if (!pool.length) continue;
-      const id = pool[rint(0, pool.length - 1)];
+      const id = pickId(pool);
       if (!cards.includes(id)) cards.push(id);
     }
   }
