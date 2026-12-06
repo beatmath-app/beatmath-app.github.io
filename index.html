@@ -4300,7 +4300,7 @@ async function preGo() {
 function atkLabel(arr) { return arr.length ? arr.map(i => NM[0][i]).join('・') + ' で攻撃' : '攻撃しない'; }
 const tgsLabel = tg => tg.map(t => t[0] === 'P' ? sideName(t[1]) : t[0] === 'S' ? '呪文' : NM[t[0]][t[1]]).join('・');
 const preName = pr => spellName({ c: pr.card, m: pr.m, x: pr.x, kick: pr.kick && pr.sac === undefined }) + (pr.sac !== undefined ? `（キッカー：${NM[0][pr.sac]}を生け贄）` : '');
-const preLabel = pr => `${preName(pr)}${pr.tg.length ? ' → ' + tgsLabel(pr.tg) + ' を' : ' を'}先打ち`;
+const preLabel = pr => `${preName(pr)}${pr.tg.length ? ' → ' + tgsLabel(pr.tg) + ' を' : 'を'}先打ち`;
 function optLabel(o) { return o.pre ? preLabel(o.pre) : (o.cast ? `${NM[0][slotOf(o.cast)]}を唱えて ` : '') + atkLabel(o.attackers); }
 function optShort(o) { return o.pre ? `${cshort(o.pre.card)}${o.pre.m !== undefined && CARDS[o.pre.card].modes ? '（' + CARDS[o.pre.card].modes[o.pre.m].ja + '）' : ''}${o.pre.x ? 'X' + o.pre.x : ''}${o.pre.tg.length ? '→' + tgsLabel(o.pre.tg) : ''}先打ち` : (o.cast ? `${NM[0][slotOf(o.cast)]}唱え＋` : '') + (o.attackers.length ? o.attackers.map(i => NM[0][i]).join('・') : '攻撃なし'); }
 const optMatch = (o, cast, mine) => !o.pre && (o.cast || null) === (cast || null) && sameSet(o.attackers, mine);
@@ -4697,10 +4697,12 @@ function twoResultHtml() {
   const on2 = (k, i) => lineOpen && vt.k === k && vt.i === i ? 'sel' : '';
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
-      <div class="small">1段目：${preLabel(preOpt.pre)} → <b>${val1(preOpt)}</b><br>
-      2段目：${atkLabel(you2.attackers)} → <b>${outLabel(you2.c)}</b>${read ? `（勝率 ${pct(R.o2[R.yi].ev)}）` : ''}</div></div>
+      <div class="small">${R.gr1 === 'best' && R.gr2 === 'best'
+        ? `${preLabel(preOpt.pre)}して、${atkLabel(you2.attackers)} → <b>${outLabel(you2.c)}</b>${read ? `（勝率 ${pct(R.o2[R.yi].ev)}）` : ''}`
+        : `先打ち ${MARK[R.gr1]}：${preLabel(preOpt.pre)} → <b>${val1(preOpt)}</b><br>
+      攻撃 ${MARK[R.gr2]}：${atkLabel(you2.attackers)} → <b>${outLabel(you2.c)}</b>${read ? `（勝率 ${pct(R.o2[R.yi].ev)}）` : ''}`}</div></div>
     <div class="hint">${hint.join('<br>')}</div>
-    <div class="stg">1段目：戦闘開始時の判断 <span style="font-size:11px;color:var(--sub);font-weight:700">（タップで展開）</span></div>
+    <div class="stg">攻撃の前に唱える呪文 <span style="font-size:11px;color:var(--sub);font-weight:700">（タップで展開）</span></div>
     <div class="opts">${(() => { const all = groupOpts(P.opts.slice().sort(by1)); const cut = all.filter((g, j) => showAll1 || j < 5 || g.opts.includes(preOpt)); return cut.map(g => {
       const o = g.opts.includes(preOpt) ? preOpt : g.opts[0], i = P.opts.indexOf(o);
       const lab = g.merged || o.pre || (g.x && g.x.mid.length) ? g.label : '先打ちせず ' + g.label;
@@ -4708,11 +4710,11 @@ function twoResultHtml() {
         <span class="atk">${lab}${g.opts.includes(preOpt) ? '<span class="tag you">あなた</span>' : ''}${o.grade === 'best' ? '<span class="tag ai">AI</span>' : ''}</span>
         <span class="out">${val1(o)}</span></div>`;
     }).join('') + (all.length > cut.length ? `<button class="lgbtn" id="all1">ほか ${all.length - cut.length} 件を表示</button>` : ''); })()}</div>
-    <div class="stg">2段目：相手の対応を見た後の攻撃</div>
+    <div class="stg">相手の対応を見てからの攻撃</div>
     <div class="opts">${idx2.map(i => `<div class="opt g-${R.o2[i].grade} ${on2(2, i)}" data-t="2,${i}"><span class="mark">${MARK[R.o2[i].grade]}</span>
         <span class="atk">${atkLabel(A.opts[i].attackers)}${i === R.yi ? '<span class="tag you">あなた</span>' : ''}${R.o2[i].grade === 'best' ? '<span class="tag ai">AI</span>' : ''}</span>
         <span class="out">${val2(i)}${read ? `<span class="sub2">${scenShort(P.scen[hidSi])}なら${outLabel(A.opts[i].c)}</span>` : ''}</span></div>`).join('')}</div>
-    ${legendHtml(`<b>◎</b> 1段目・2段目とも最善<br><b>○</b> どちらかが惜しい（正解扱い）<br><b>×</b> どちらかが不正解<br>${read ? '1段目の勝率は、相手の対応を見てから最善の攻撃を選んだ場合の値。2段目は、相手の対応が同じになる候補だけで計算' : '1段目の結果は、相手の対応を見てから最善の攻撃を選んだ場合'}`)}
+    ${legendHtml(`<b>◎</b> 先打ち・攻撃とも最善<br><b>○</b> どちらかが惜しい（正解扱い）<br><b>×</b> どちらかが不正解<br>${read ? '先打ちの勝率は、相手の対応を見てから最善の攻撃を選んだ場合の値。攻撃の勝率は、相手の対応が同じになる候補だけで計算' : '先打ちの結果は、相手の対応を見てから最善の攻撃を選んだ場合'}`)}
     ${lineSection(vtitle, `<div class="tabs">
       <button data-t="2,${R.yi}" class="${vt.k === 2 && vt.i === R.yi ? 'on' : ''}">あなたの攻撃</button>
       <button data-t="2,${b2}" class="${vt.k === 2 && vt.i === b2 && b2 !== R.yi ? 'on' : ''}">AIの最善の攻撃</button>
