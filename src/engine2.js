@@ -1864,12 +1864,15 @@ function classify(v) {
   if (v <= -900) { const p = v + WIN; return p % 2 === 1 ? { cls: 'loss', n: (p + 1) / 2, mine: false } : { cls: 'loss', n: p / 2 + 1, mine: true }; }
   return { cls: 'open', n: 0 };
 }
+// このターン（自分の1ターン目）に勝つ
+const winNow = c => !!c && c.cls === 'win' && c.n === 1 && c.mine !== false;
 function gradeOptions(opts) {
   const best = Math.max(...opts.map(o => o.value));
   const bc = classify(best);
+  const lethal = winNow(bc);   // このターンに勝てるのに、勝ちを先に延ばす手は ×（相手に手番を渡す理由がない）
   for (const o of opts) {
     const c = classify(o.value); o.c = c;
-    if (bc.cls === 'win') o.grade = o.value === best ? 'best' : c.cls === 'win' ? 'slow' : c.cls === 'open' ? 'open' : 'loss';
+    if (bc.cls === 'win') o.grade = o.value === best ? 'best' : c.cls === 'win' && (!lethal || winNow(c)) ? 'slow' : c.cls === 'open' && !lethal ? 'open' : 'loss';
     else if (bc.cls === 'open') o.grade = c.cls === 'open' ? (best - o.value <= 30 ? 'best' : 'open') : 'loss';
     else o.grade = o.value === best ? 'best' : 'loss';
   }
@@ -2148,6 +2151,7 @@ function fdnOK(p) {
   if (opts.filter(o => o.grade === 'best').length / opts.length > 0.5) return false;
   // 手札を無視した答えが間違いになる問題だけ
   const nb = p.naiveBest.map(a => a.join());
+  if (!opts.some(o => o.grade === 'open' || o.grade === 'loss')) return false;   // 不正解（△・×）になる手が1つもない
   return opts.some(o => !o.cast && o.attackers && nb.includes(o.attackers.join()) && o.grade !== 'best');
 }
 
@@ -2167,11 +2171,15 @@ const READ_LEVELS = {
 function scoreOf(c) { return c.cls === 'win' ? 1 : c.cls === 'loss' ? 0 : 0.5; }
 // どの候補でも一度も勝てない手（決着つかず・負けだけ）は、期待値が高くても正解にしない
 const canWin = o => o.cells.some(c => c && c.c.cls === 'win');
+// どの候補でもこのターンに勝つ手（読むまでもなく勝てる）
+const sureNow = o => o.cells.every(c => !c || winNow(c.c)) && o.cells.some(c => c);
 function gradeRead(options) {
   const elig = options.filter(canWin);
   const pool = elig.length ? elig : options;   // どの手も勝てない（古い問題IDの復元だけで起こる）ときは期待値だけで比べる
   const maxEv = Math.max(...pool.map(o => o.ev));
+  const lethal = options.some(sureNow);   // 確実にこのターンに勝てるなら、そうでない手は ×
   for (const o of options) {
+    if (lethal) { o.grade = sureNow(o) ? 'best' : 'loss'; continue; }
     const ok = !elig.length || canWin(o);
     // 一度も勝てない手は◎にしないが、勝率が最善と同じ（差5%以内、またはそれ以上）なら ○惜しい（正解扱い）
     o.grade = ok ? (o.ev >= maxEv - 0.05 ? 'best' : o.ev >= maxEv - 0.15 ? 'slow' : 'loss') : (o.ev >= maxEv - 0.05 ? 'slow' : 'loss');
@@ -2227,6 +2235,7 @@ function readOK(p, scen) {
   // 先打ちは、相手の対応を見た後の攻撃（2段目）で読みが要るので、どの候補でも最善でもよい
   // ただし、どの候補でも最善の先打ちは、相手の対応によって2段目の最善の攻撃が変わるときだけ（変わらなければ読みが要らない）
   if (options.some(o => bestSets.every(s => s.has(optKey(o))) && (!o.pre || o.varies === false))) return false;
+  if (!options.some(o => o.grade === 'loss')) return false;   // 不正解（×）になる手が1つもない
   return options.filter(o => o.grade === 'best').length / options.length <= 0.5;
 }
 function generateRead(levelName, budgetMs = 30000, lazy = false, set = 'fdn') {
@@ -2269,5 +2278,5 @@ function gradeAfterRead(rs, si) {
   const maxEv = gradeRead(options);
   return { post, opts: options, maxEv };
 }
-if (typeof module !== 'undefined') module.exports = { CARDS, CARD_IDS, TRK_IDS, TRK_CR, TRK_HAND, useSet, makeSolver, initialState, advance, rootOptions, afterFdn, afterRead, gradeAfterRead, samePre, WIN, P, T, classify, gradeOptions, generate, generateRead, solveFdn, solveRead, LEVELS, READ_LEVELS, _t: { gradeRead, canWin, resolveSpell, castOptions, combatDamage, sba, clone, newCreature, setHandCreatures, makeVanilla, ccCombat, setNoVanilla: v => { disableVanilla = v; }, readOK, fdnOK,
+if (typeof module !== 'undefined') module.exports = { winNow, CARDS, CARD_IDS, TRK_IDS, TRK_CR, TRK_HAND, useSet, makeSolver, initialState, advance, rootOptions, afterFdn, afterRead, gradeAfterRead, samePre, WIN, P, T, classify, gradeOptions, generate, generateRead, solveFdn, solveRead, LEVELS, READ_LEVELS, _t: { gradeRead, canWin, resolveSpell, castOptions, combatDamage, sba, clone, newCreature, setHandCreatures, makeVanilla, ccCombat, setNoVanilla: v => { disableVanilla = v; }, readOK, fdnOK,
   useSet, endTurn, payCast, terminal, children } };
