@@ -23,6 +23,225 @@ const CARDS = {
 };
 const CARD_IDS = Object.keys(CARDS);
 
+// ---------- スター・トレック（TRK）：インスタントとクリーチャー ----------
+// modes: モード（m＝番号）。minCost: 唱えられる最小のマナ（コストが下がる・X があるカード）
+const TRK_CARDS = {
+  PHASERS:   { ja: 'フェイザーを構えて......', en: 'Set Phasers to . . .', mana: '{W}', cost: 1, mv: 1,
+    modes: [{ ja: 'スタン', desc: 'クリーチャー1体をタップし、スタン・カウンターを1個置く' }, { ja: '3点', desc: '攻撃クリーチャー1体に3点ダメージ' }] },
+  SHIELDS:   { ja: 'シールドを張れ！', en: 'Shields Up!', mana: '{1}{W}', cost: 2, mv: 2, desc: '自分のクリーチャー1体は、ターン終了時まで呪禁と破壊不能を得る。それに+1/+1カウンターを1個置く' },
+  NEEDS:     { ja: '多数の要求', en: 'The Needs of the Many', mana: '{1}{W}', cost: 2, mv: 2, sac: true,
+    desc: '追加コストとして自分のクリーチャー1体を生け贄に捧げる。ターン終了時まで、自分のクリーチャーは呪禁と破壊不能を、自分は呪禁を得る。このターン、自分に与えられるダメージをすべて軽減する' },
+  CONSIDER:  { ja: '最優先指令だ', en: 'Consider the Prime Directive', mana: '{2}{U}', cost: 3, mv: 3,
+    modes: [{ ja: '打ち消し', desc: '呪文1つを、そのコントローラーが{3}を支払わないかぎり打ち消す' }, { ja: 'スタン', desc: 'クリーチャー最大1体をタップし、スタン・カウンターを1個置く。カードを1枚引く' }] },
+  GUIDANCE:  { ja: '先導の失敗', en: 'Guidance Failure', mana: '{3}{U}', cost: 4, mv: 4, minCost: 3, desc: 'クリーチャー1体を、オーナーのライブラリーの一番上か一番下に置く。攻撃クリーチャーが対象なら{1}安くなる' },
+  ILLOGICAL: { ja: '非論理的だ', en: 'Highly Illogical', mana: '{1}{U}', cost: 2, mv: 2, kickCost: 2, desc: 'マナ総量2以下の呪文1つを打ち消す。キッカー{1}{U}を払っていれば、代わりに呪文1つを打ち消す' },
+  PRIORITY:  { ja: 'プライオリティの試練', en: 'Test of Priorities', mana: '{1}{U}', cost: 2, mv: 2, desc: '自分のクリーチャー1体を追放する。次の終了ステップの開始時に、それを戦場に戻す' },
+  GOODDAY:   { ja: '死ぬのに良き日', en: 'A Good Day to Die', mana: '{B}', cost: 1, mv: 1, desc: 'クリーチャー1体を+2/+0（ターン終了時まで）' },
+  EJECT:     { ja: 'ワープ・コア射出', en: 'Eject the Warp Core', mana: '{1}{B}', cost: 2, mv: 2, desc: 'クリーチャー1体を-2/-2（ターン終了時まで）。キッカー（自分のアーティファクトかクリーチャー1つを生け贄に捧げる）を払っていれば、代わりに-6/-6' },
+  JIM:       { ja: '彼は死んだよ', en: "He's Dead, Jim", mana: '{3}{B}', cost: 4, mv: 4, desc: 'クリーチャー1体を破壊する' },
+  IMPOSSIBLE:{ ja: '不可能な選択', en: 'Impossible Choice', mana: '{2}{B}', cost: 3, mv: 3,
+    modes: [{ ja: '破壊', desc: 'クリーチャー1体を破壊する。そのコントローラーは1/1の士官・クリーチャー・トークンを2体生成する' }, { ja: 'ライフ2点', desc: 'カードを2枚引き、各プレイヤーは2点のライフを失う' }] },
+  ENCOUNTER: { ja: '未知との遭遇', en: 'Encounter the Unknown', mana: '{1}{R}{R}', cost: 3, mv: 3, desc: '各クリーチャーと各プレイヤーに2点ダメージ（「シュート・トゥ・キル」のモード）' },
+  GENESIS:   { ja: 'ジェネシス効果', en: 'Genesis Effect', mana: '{4}{R}', cost: 5, mv: 5, desc: 'クリーチャー1体に6点ダメージ（自分の土地1つが新しい土地トークンに替わる。土地の数は変わらない）' },
+  KHAN:      { ja: 'カーーーーーーン！', en: 'Khaaaaaaaaaaaannn!', mana: '{X}{R}', cost: 1, mv: 1, minCost: 2, xSpell: true, desc: 'クリーチャー1体に、Xの2倍のダメージ' },
+  PERILS:    { ja: '過去の危機', en: 'Perils of the Past', mana: '{1}{R}', cost: 2, mv: 2,
+    modes: [{ ja: '+3/+2', desc: 'クリーチャー1体を+3/+2（ターン終了時まで）' }, { ja: 'アーティファクト破壊', desc: 'アーティファクト1つを破壊する' }] },
+  PLASMA:    { ja: 'プラズマ連鎖', en: 'Plasma Cascade', mana: '{2}{R}', cost: 3, mv: 3, desc: '任意の対象に3点ダメージ' },
+  REDALERT:  { ja: '非常警報！', en: 'Red Alert!', mana: '{2}{R}', cost: 3, mv: 3, minCost: 1, desc: '自分のクリーチャーは+2/+0（ターン終了時まで）。クリーチャーが自分を攻撃しているなら{2}安くなる' },
+  IDENTITY:  { ja: 'アイデンティティの試練', en: 'Test of Identity', mana: '{1}{R}', cost: 2, mv: 2, desc: 'クリンゴン1体を+1/+1し、二段攻撃を与える（ターン終了時まで）' },
+  DATHON:    { ja: 'ダソンとピカード、エル・アドレルにて', en: 'Dathon and Picard at El-Adrel', mana: '{2}{G}', cost: 3, mv: 3,
+    modes: [{ ja: '+3/+3', desc: 'クリーチャー1体を+3/+3し、トランプルを与える（ターン終了時まで）' }, { ja: '生け贄', desc: '対戦相手は、トークンでないアーティファクト1つを（相手が選んで）生け贄に捧げる' }] },
+  DOCTOR:    { ja: 'いや、私は医者であって......', en: "I'm a Doctor, Not a . . .", mana: '{G}', cost: 1, mv: 1, desc: '自分のクリーチャー1体に+1/+1カウンターを1個置き、アンタップする。ターン終了時まで+1/+1' },
+  COURAGE:   { ja: '度胸の試練', en: 'Test of Courage', mana: '{G}', cost: 1, mv: 1,
+    modes: [{ ja: '2点回復', desc: '墓地のカード1枚を追放し、2点のライフを得る' }, { ja: 'アーティファクト破壊', desc: 'マナ総量3以下のアーティファクト1つを破壊する' }] },
+};
+for (const id of Object.keys(TRK_CARDS)) {
+  const C = TRK_CARDS[id]; C.set = 'trk';
+  if (C.modes) C.desc = C.modes.map(m => `「${m.ja}」${m.desc}`).join('／');
+  CARDS[id] = C;
+}
+const TRK_IDS = Object.keys(TRK_CARDS);
+// 唱えられる最小のマナ（生成で土地の枚数を決めるとき・画面の「唱えられるか」に使う）
+function minCostOf(id) { const C = CARDS[id]; return id === 'REBUKE' ? 2 : C.minCost || C.cost; }
+// クリーチャー：[日本語名, P, T, マナ総量, 能力（f飛行 r到達 s先制攻撃 d二段攻撃 x接死 tトランプル m威迫 v警戒 l絆魂 w防衛 h呪禁 i破壊不能 k護法N
+//   Q瞬速 H速攻 Aアーティファクト Kクリンゴン N単独では攻撃できない）, レアリティ, 英語名]
+const TRK_CR_RAW = [
+  ["アンドロメダの自動機械", 3, 1, 3, "A", "C", "Andromedan Automatons"],
+  ["敵勢力の組み込み屋", 2, 3, 2, "A", "R", "Antagonist Incorporator"],
+  ["組み立ての専門家", 1, 1, 2, "A", "U", "Assembly Specialist"],
+  ["熱意ある少尉、ブラッド・ボイムラー", 2, 2, 2, "l", "U", "Brad Boimler, Eager Ensign"],
+  ["ベンジャミン・シスコ大佐", 2, 2, 2, "", "R", "Captain Benjamin Sisko"],
+  ["ジャン＝リュック・ピカード艦長", 2, 3, 3, "", "M", "Captain Jean-Luc Picard"],
+  ["司令官の副付属員", 2, 1, 1, "A", "U", "Command Subadjunct"],
+  ["サイキックの相談役、ディアナ・トロイ", 2, 2, 2, "", "R", "Deanna Troi, Psychic Counsel"],
+  ["修理部隊、DOT-7", 3, 3, 4, "fA", "C", "DOT-7 Repair Squad"],
+  ["ビバリー・クラッシャー医師", 2, 2, 3, "", "M", "Dr. Beverly Crusher"],
+  ["ぶっきらぼうな外科医、マッコイ医師", 2, 2, 4, "", "U", "Dr. McCoy, Surly Surgeon"],
+  ["緊急用医療ホログラム", 0, 1, 1, "A", "C", "Emergency Medical Hologram"],
+  ["エクスカルビアンのゲームマスター", 6, 6, 6, "", "M", "Excalbian Gamemaster"],
+  ["連邦の衛生兵", 3, 2, 4, "v", "C", "Federation Field Medic"],
+  ["ボーグ自由化の革命論者", 4, 5, 5, "A", "C", "Free Borg Revolutionaries"],
+  ["イリリアの亡霊", 3, 3, 4, "f", "U", "Ghost of Illyria"],
+  ["ホログラムのジェインウェイ", 3, 3, 3, "A", "U", "Hologram Janeway"],
+  ["転送機の操作手、マイルズ・オブライエン", 3, 3, 3, "", "R", "Miles O'Brien, Transporter Ops"],
+  ["セーラットのペット", 4, 3, 3, "N", "C", "Pet Sehlat"],
+  ["牽引する模範、ピカード", 2, 2, 2, "", "U", "Picard, Leading by Example"],
+  ["ユニマトリックス01の付属物", 2, 3, 4, "A", "R", "Primary Unimatrix Adjunct"],
+  ["昇進した少尉、ラザフォード", 2, 2, 3, "", "U", "Rutherford, Upgraded Ensign"],
+  ["厳粛な学徒、サーヴィック", 2, 2, 5, "Q", "U", "Saavik, Stoic Student"],
+  ["シャトルのエース", 4, 4, 5, "", "C", "Shuttle Ace"],
+  ["宇宙豪傑、スールー", 2, 2, 2, "s", "R", "Sulu, Space Swashbuckler"],
+  ["戦術士官", 2, 1, 2, "", "C", "Tactical Officer"],
+  ["トラブル続きのトリブル", 0, 1, 3, "", "R", "Troubling Tribbles"],
+  ["副官、ウナ・チン＝ライリー", 4, 5, 5, "", "U", "Una Chin-Riley, Number One"],
+  ["厄介なドローン", 2, 2, 2, "A", "C", "Vexing Drone"],
+  ["管理者", 5, 6, 6, "vk2", "R", "The Caretaker"],
+  ["セタシアンの手練れ", 3, 3, 4, "k1", "C", "Cetacean Ops"],
+  ["隠遁するテレパス", 2, 1, 2, "Q", "C", "Cloistered Telepath"],
+  ["新たなる生命体、データ", 0, 1, 2, "A", "U", "Data, New Life"],
+  ["ドミニオンの破壊工作員", 3, 3, 5, "", "U", "Dominion Saboteur"],
+  ["緊急ホログラフィッククルー", 3, 4, 4, "A", "C", "Emergency Holographic Crew"],
+  ["パヴェル・チェコフ少尉", 1, 5, 4, "", "U", "Ensign Pavel Chekov"],
+  ["連邦所属無人探査機", 1, 1, 1, "fA", "C", "Federation Probe"],
+  ["後継者、グウィンダラ", 1, 1, 2, "", "R", "Gwyndala, the Progeny"],
+  ["宇宙言語学者、ホシ・サトウ", 3, 3, 5, "", "U", "Hoshi Sato, Exolinguist"],
+  ["ザトウクジラ", 5, 6, 6, "vk2", "C", "Humpback Whales"],
+  ["星間の彫像", 4, 3, 5, "A", "C", "Interstellar Effigy"],
+  ["問題解決者、ジェット・リノ", 1, 2, 2, "", "U", "Jett Reno, Problem Solver"],
+  ["データ少佐", 2, 2, 3, "A", "M", "Lieutenant Commander Data"],
+  ["ジョーディ・ラ＝フォージ少佐", 3, 2, 3, "", "R", "Lt. Cmdr. Geordi La Forge"],
+  ["メルコトの審査官", 2, 1, 3, "fv", "C", "Melkotian Adjudicator"],
+  ["科学技官、ミスター・スポック", 2, 4, 4, "", "M", "Mr. Spock, Science Officer"],
+  ["通信士官、ニヨータ・ウフーラ", 2, 4, 3, "", "R", "Nyota Uhura, Communications"],
+  ["奇跡を起こす男、スコッティ", 2, 3, 3, "", "M", "Scotty, Miracle Worker"],
+  ["同化を免れし者、セブン・オブ・ナイン", 0, 4, 2, "A", "M", "Seven of Nine, Unassimilated"],
+  ["宇宙艦隊のスパナジョッキー", 3, 3, 2, "w", "C", "Starfleet Spanner Jockey"],
+  ["トゥポル副司令官", 3, 1, 3, "Q", "R", "Subcommander T'Pol"],
+  ["スース・マナの実践者", 3, 2, 3, "", "C", "Suus Mahna Practitioner"],
+  ["切り込み戦艦、ヴィジャー", 5, 7, 7, "fA", "U", "V'Ger, the Intruder"],
+  ["宇宙艦隊の訓練生、ウェスリー・クラッシャー", 2, 2, 4, "Q", "R", "Wesley Crusher, Starfleet Cadet"],
+  ["ワープの発明者、ゼフラム・コクレーン", 2, 3, 3, "", "U", "Zefram Cochrane, Warp Pioneer"],
+  ["悪意の外皮、アルマス", 6, 6, 7, "m", "R", "Armus, Skin of Evil"],
+  ["強襲ドローン", 2, 4, 4, "A", "C", "Assault Drone"],
+  ["自動戦闘システム", 2, 2, 3, "fA", "C", "Automated Warfare System"],
+  ["戦傷の生存主義者", 1, 1, 2, "mK", "C", "Battle-Scarred Survivalist"],
+  ["ブラストニューロン", 2, 2, 4, "f", "U", "Blastoneuron"],
+  ["チャディーシュの捜査官", 4, 4, 5, "K", "C", "Cha'DIch Investigator"],
+  ["照合トライマトリックス", 1, 1, 1, "A", "R", "Collation Trimatrix"],
+  ["ラフィ・ムジカー司令官", 3, 2, 3, "", "U", "Commander Raffi Musiker"],
+  ["ドゥゴーの流血人", 2, 2, 3, "K", "U", "D'Ghor Bloodletter"],
+  ["素朴な仕立て屋、エリム・ガラック", 3, 3, 3, "m", "R", "Elim Garak, Simple Tailor"],
+  ["逃亡中の聴き手", 3, 1, 3, "", "C", "Fugitive Listener"],
+  ["鏡の脅威、ガブリエル・ロルカ", 5, 4, 5, "m", "U", "Gabriel Lorca, Mirror Menace"],
+  ["冷たい戦士、チャン将軍", 1, 2, 1, "K", "R", "General Chang, Cold Warrior"],
+  ["テランの皇帝、ジョージャウ", 4, 6, 6, "", "M", "Georgiou, Terran Emperor"],
+  ["グランド・ネーガス・ゼク", 1, 1, 3, "", "R", "Grand Nagus Zek"],
+  ["植民地の総督、ガル・デュカット", 6, 6, 7, "m", "M", "Gul Dukat, Colonial Prefect"],
+  ["集合意識のコプロセッサ", 4, 4, 5, "A", "U", "Hive Mind Coprocessor"],
+  ["信念なき指導者、カイ・ウィン", 3, 1, 2, "", "R", "Kai Winn, Faithless Leader"],
+  ["復讐心、カーン", 5, 3, 4, "", "M", "Khan, Vengeful Heart"],
+  ["オブシディアン・オーダーの工作員", 2, 5, 4, "", "C", "Obsidian Order Operative"],
+  ["有機的剥離ユニット", 2, 3, 3, "A", "U", "Organic Avulsion Unit"],
+  ["溢れ出づるサブマトリックス", 3, 3, 3, "A", "R", "Overflow Submatrix"],
+  ["無慈悲なドレッドノック", 1, 1, 1, "lA", "C", "Relentless Drednok"],
+  ["逸れものの人工知能", 6, 5, 6, "A", "C", "Rogue Artificial Intelligence"],
+  ["吸塩鬼", 2, 2, 2, "l", "R", "Salt Vampire"],
+  ["タル・シアーのパラドックス、セラ", 3, 3, 4, "", "R", "Sela, Tal Shiar Paradox"],
+  ["名高き古参兵", 2, 1, 1, "K", "U", "Storied Veteran"],
+  ["タル・シアーの工作員", 2, 2, 2, "", "C", "Tal Shiar Operative"],
+  ["執拗なドローン", 2, 1, 2, "A", "C", "Tenacious Drone"],
+  ["アカデミーの指導員", 0, 3, 3, "", "U", "Academy Instructor"],
+  ["性急な少尉、ベケット・マリナー", 2, 1, 2, "s", "U", "Beckett Mariner, Impetuous Ensign"],
+  ["喧嘩腰の艦長", 2, 3, 3, "", "C", "Cantankerous Captain"],
+  ["ジェイムズ・T・カーク船長", 2, 2, 3, "", "M", "Captain James T. Kirk"],
+  ["マイケル・バーナム艦長", 3, 3, 3, "t", "U", "Captain Michael Burnham"],
+  ["ダハール・マスター", 4, 3, 4, "K", "C", "Dahar Master"],
+  ["豪胆な操縦士、エリカ・オルテガス", 3, 3, 4, "H", "U", "Erica Ortegas, Plucky Pilot"],
+  ["ホルタ", 7, 6, 6, "t", "C", "Horta"],
+  ["作り出された暴君、カーン", 5, 4, 5, "t", "U", "Khan, Despot by Design"],
+  ["保安部員、ラアン・ヌニエン・シン", 4, 3, 4, "", "U", "La'An Noonien-Singh, Security"],
+  ["魅惑の客人、ラクサナ・トロイ", 2, 2, 2, "", "R", "Lwaxana Troi, Charming Guest"],
+  ["弾薬の熱狂者", 3, 2, 2, "tK", "U", "Munitions Enthusiast"],
+  ["パー・レイス", 4, 4, 7, "sH", "R", "Pah-Wraith"],
+  ["惑星パトロール", 2, 2, 2, "", "C", "Planetary Patrol"],
+  ["札を仕込むQ", 4, 4, 4, "", "M", "Q, Stacking the Deck"],
+  ["慎ましき経営者、クワーク", 1, 2, 3, "", "M", "Quark, Humble Proprietor"],
+  ["飽くなき宇宙生物", 3, 3, 6, "fH", "U", "Ravenous Cosmozoan"],
+  ["やり手のぼったくり", 2, 1, 2, "", "C", "Savvy Profiteer"],
+  ["珪酸塩の偵察機", 4, 4, 5, "r", "C", "Silicate Surveyor"],
+  ["宇宙艦隊の保安部員", 1, 1, 1, "H", "C", "Starfleet Security"],
+  ["タル・シアーの分析官", 3, 2, 3, "", "C", "Tal Shiar Analyst"],
+  ["ターグの世話係", 5, 3, 3, "mK", "U", "Targ Wrangler"],
+  ["時間の外、ターシャ・ヤー", 2, 1, 2, "H", "R", "Tasha Yar, Out of Time"],
+  ["一番乗り、ウィル・ライカー", 4, 3, 4, "", "R", "Will Riker, First in the Field"],
+  ["聡明なる請負人、ウォーフ", 3, 2, 3, "K", "R", "Worf, Intelligence Contractor"],
+  ["抜け目ないテラフォーマー", 2, 2, 2, "", "C", "Astute Terraformer"],
+  ["ジョナサン・アーチャー船長", 3, 3, 3, "", "R", "Captain Jonathan Archer"],
+  ["キャスリン・ジェインウェイ艦長", 2, 3, 4, "", "M", "Captain Kathryn Janeway"],
+  ["冷血のクルー", 4, 4, 6, "", "C", "Cold-Blooded Crew"],
+  ["不運な二人、カルバーとスタメッツ", 3, 4, 4, "", "U", "Culber and Stamets, Star-Crossed"],
+  ["創造者、デビッドとキャロル・マーカス", 1, 3, 3, "", "U", "David and Carol Marcus, Creators"],
+  ["ドミニオンの強襲部隊", 4, 4, 4, "v", "C", "Dominion Assault Force"],
+  ["ドミニオンの監督者", 3, 1, 3, "", "C", "Dominion Supervisor"],
+  ["ジョセフ・ムベンガ医師", 3, 3, 4, "", "M", "Dr. Joseph M'Benga"],
+  ["レナード・ボーンズ・マッコイ医師", 3, 2, 3, "Q", "R", "Dr. Leonard \"Bones\" McCoy"],
+  ["ホロ・エンジニア", 3, 3, 4, "", "R", "Holo-Engineer"],
+  ["ホログラムの追跡者", 2, 2, 6, "", "U", "Hologram Stalker"],
+  ["生ける遺産、ジャッジア・ダックス", 0, 1, 2, "", "M", "Jadzia Dax, Living Legacy"],
+  ["従軍記者、ジェイク・シスコ", 2, 2, 2, "", "U", "Jake Sisko, War Correspondent"],
+  ["MACO攻撃隊", 2, 1, 1, "", "R", "MACO Strike Team"],
+  ["モプシー", 1, 1, 1, "x", "C", "Moopsy"],
+  ["ムガート", 6, 6, 5, "rxv", "U", "Mugato"],
+  ["精神的支柱、ニーリックス", 1, 1, 2, "", "U", "Neelix, Moral Support"],
+  ["光合成する内科医", 5, 5, 5, "r", "C", "Photosynthetic Physician"],
+  ["新進気鋭の科学者、ロク＝ターク", 5, 5, 6, "", "M", "Rok-Tahk, Budding Scientist"],
+  ["恐れ知らずのサルー", 3, 2, 3, "Q", "U", "Saru, Unthreatened"],
+  ["サウリアの探索者", 4, 3, 4, "", "C", "Saurian Explorer"],
+  ["生命体8472", 7, 5, 6, "", "U", "Species 8472"],
+  ["発見の喜び、シルヴィア・ティリー", 2, 2, 3, "", "U", "Sylvia Tilly, Joy of Discovery"],
+  ["シンジケートの清算人", 4, 4, 5, "t", "U", "Syndicate Liquidators"],
+  ["時間の征服者", 2, 3, 3, "", "C", "Temporal Conqueror"],
+  ["異星植物学者", 1, 3, 2, "", "C", "Xenobotanist"],
+  ["ズィンディ人の偵察者", 3, 2, 3, "", "C", "Xindi Surveyors"],
+  ["エンパス、クリーブランド・ブッカー", 2, 2, 4, "", "U", "Cleveland Booker, Empath"],
+  ["オドー保安主任", 4, 3, 5, "", "U", "Constable Odo"],
+  ["優生人類の孤児、ダル・レル", 3, 3, 3, "", "U", "Dal R'El, Augment Orphan"],
+  ["時間の諜報員、ダニエルス", 3, 1, 4, "", "U", "Daniels, Temporal Agent"],
+  ["心を開きしダソン", 3, 3, 3, "", "R", "Dathon, His Heart Open"],
+  ["緊急用医療ホログラム、ザ・ドクター", 3, 3, 5, "A", "U", "The Doctor, EMH"],
+  ["デュラス姉妹", 3, 2, 2, "K", "U", "The Duras Sisters"],
+  ["楽観的な少尉、ドヴァナ・テンディ", 2, 4, 3, "", "U", "D'Vana Tendi, Optimistic Ensign"],
+  ["戦に飢えしガウロン", 3, 3, 4, "K", "R", "Gowron, Eager for Battle"],
+  ["永遠に繋がりし二人、グレイとアディラ", 2, 3, 4, "", "U", "Gray and Adira, Forever Joined"],
+  ["壊れたものを修理する、ヘンマー", 2, 3, 2, "", "U", "Hemmer, Fixing What Is Broken"],
+  ["煽動家、キラ・ネリス", 4, 3, 3, "t", "R", "Kira Nerys, Firebrand"],
+  ["司令官、カーク", 3, 3, 3, "", "U", "Kirk, Commanding Officer"],
+  ["口を開く者、ロキュータス", 1, 1, 2, "A", "U", "Locutus, the One Who Speaks"],
+  ["陽電子工作員、ローア", 2, 3, 3, "A", "U", "Lore, Positronic Provocateur"],
+  ["凶暴な夢想家、ルレル", 1, 4, 3, "K", "U", "L'Rell, Fierce Visionary"],
+  ["野心的な訓練生、ノーグ", 2, 2, 2, "m", "R", "Nog, Ambitious Cadet"],
+  ["型破りな医師、フロックス", 3, 4, 4, "t", "U", "Phlox, Unorthodox Doctor"],
+  ["連邦大使、サレク", 0, 5, 4, "", "R", "Sarek, Federation Ambassador"],
+  ["セブン・オブ・ナイン", 2, 4, 4, "A", "U", "Seven of Nine"],
+  ["永遠の友人、スポック", 2, 2, 2, "", "U", "Spock, Always Your Friend"],
+  ["無所属の考古学者、ヴァッシュ", 2, 4, 3, "", "U", "Vash, Freelance Archaeologist"],
+  ["名誉に縛られし戦士、ウォーフ", 1, 1, 2, "K", "U", "Worf, Honor-Bound Warrior"],
+  ["実体なき念動主、ゼロ", 2, 2, 3, "lA", "U", "Zero, Incorporeal Sensate"],
+  ["結晶構造の実存体", 7, 7, 8, "fA", "M", "Crystalline Entity"],
+  ["サイバネティクスの専門家", 2, 1, 2, "A", "C", "Cybernetic Specialist"]
+];
+const TRK_KWC = { f: 'fly', r: 'reach', s: 'fs', d: 'ds', x: 'dt', t: 'tr', m: 'me', v: 'vg', l: 'll', w: 'df', h: 'hx', i: 'ind', Q: 'flash', H: 'haste', A: 'art', K: 'kl', N: 'alone' };
+const TRK_CR = TRK_CR_RAW.map(([ja, p, t, mv, kw, r, en], cid) => {
+  const c = { cid, ja, en, p, t, mv, r, fly: false, reach: false };
+  for (let i = 0; i < kw.length; i++) { if (kw[i] === 'k') { c.wd = +kw[++i]; continue; } c[TRK_KWC[kw[i]]] = true; }
+  return c;
+});
+// 手札に出るクリーチャー：瞬速か速攻で、5マナ以下
+const TRK_HAND = TRK_CR.filter(c => (c.flash || c.haste) && c.mv <= 5);
+let SET = 'fdn';               // いまのカードセット（'fdn'＝ファウンデーションズ、'trk'＝スター・トレック）
+function useSet(set) { SET = set === 'trk' ? 'trk' : 'fdn'; }
+const poolIds = () => SET === 'trk' ? TRK_IDS : CARD_IDS;
+
 // ---------- vanilla solver (v1, used when both hands are empty) ----------
 function vCanBlock(blk, att) {
   if (att.fly) return blk.fly || blk.reach;
@@ -35,7 +254,8 @@ function ccDeals(c, step) { return step === 0 ? true : step === 1 ? (c.fs || c.d
 function ccNeed(b, dmg, dt) { return dt ? 1 : Math.max(1, b.T - dmg); }   // 致死ダメージ（割り振り用。破壊不能・軽減は考慮しない）
 // att[i]: {P,T,dmg,dt,tr,ll,ind,prev,fs,ds,alive,blocked}  blk[j]: {P,T,dmg,dt,ll,ind,prev,fs,ds,alive,target}
 // 返り値: 攻撃側のダメージ割り振りの選び方ごとの結果
-function ccCombat(att, blk) {
+// noP：防御側のプレイヤーへのダメージを軽減する（多数の要求）。軽減したダメージでは絆魂のライフも得ない
+function ccCombat(att, blk, noP) {
   let anyFS = false;
   for (const a of att) if (a.alive && (a.fs || a.ds)) anyFS = true;
   for (const b of blk) if (b.alive && (b.fs || b.ds)) anyFS = true;
@@ -43,7 +263,7 @@ function ccCombat(att, blk) {
     aAlive: att.map(a => a.alive), bAlive: blk.map(b => b.alive), toPlayer: 0, gain: [0, 0] }];
   for (const step of (anyFS ? [1, 2] : [0])) {
     const next = [];
-    for (const st of states) for (const o of ccStep(att, blk, st, step)) { if (step === 2) o.s1 = st; next.push(o); }
+    for (const st of states) for (const o of ccStep(att, blk, st, step, noP)) { if (step === 2) o.s1 = st; next.push(o); }
     states = next;
   }
   return states;
@@ -53,7 +273,7 @@ function ccCombat(att, blk) {
 function ccEffective(o, defLife) {
   return o.s1 && defLife - o.s1.toPlayer + o.s1.gain[1] <= 0 ? o.s1 : o;
 }
-function ccStep(att, blk, st, step) {
+function ccStep(att, blk, st, step, noP) {
   const aAdd = att.map(() => 0), aDTn = att.map(() => false);
   let gainA = 0, gainD = 0, toP = 0;
   for (let j = 0; j < blk.length; j++) {               // ブロッカー → 攻撃クリーチャー
@@ -67,10 +287,10 @@ function ccStep(att, blk, st, step) {
   for (let i = 0; i < att.length; i++) {               // 攻撃クリーチャー → ブロッカー／プレイヤー
     const a = att[i];
     if (!st.aAlive[i] || !ccDeals(a, step) || a.P <= 0) continue;
-    if (!a.blocked) { toP += a.P; if (a.ll) gainA += a.P; continue; }
+    if (!a.blocked) { if (!noP) { toP += a.P; if (a.ll) gainA += a.P; } continue; }
     const L = [];
     for (let j = 0; j < blk.length; j++) if (blk[j].target === i && st.bAlive[j]) L.push(j);
-    if (!L.length) { if (a.tr) { toP += a.P; if (a.ll) gainA += a.P; } continue; }   // ブロッカーが全滅：トランプルなら全部通る
+    if (!L.length) { if (a.tr && !noP) { toP += a.P; if (a.ll) gainA += a.P; } continue; }   // ブロッカーが全滅：トランプルなら全部通る
     choiceLists.push({ i, opts: ccAssign(a, L, blk, st, step) });
   }
   let combos = [[]];
@@ -83,7 +303,7 @@ function ccStep(att, blk, st, step) {
     for (const [i, o] of combo) {
       const a = att[i];
       for (const [j, n] of o.to) { if (n <= 0 || blk[j].prev) continue; bDmg[j] += n; if (a.dt) bDT[j] = true; if (a.ll) gA += n; }
-      if (o.player) { tp += o.player; if (a.ll) gA += o.player; }
+      if (o.player && !noP) { tp += o.player; if (a.ll) gA += o.player; }
     }
     for (let i = 0; i < att.length; i++) if (aAlive[i] && !att[i].ind && (aDmg[i] >= att[i].T || aDT[i])) aAlive[i] = false;
     for (let j = 0; j < blk.length; j++) if (bAlive[j] && !blk[j].ind && (bDmg[j] >= blk[j].T || bDT[j])) bAlive[j] = false;
@@ -274,6 +494,7 @@ function makeVanilla(board, maxPly) {   // engine.js の makeSolver と同じ（
     for (let m = 0; m < (1 << elig.length); m++) {
       const list = [];
       for (let k = 0; k < elig.length; k++) if (m >> k & 1) list.push(elig[k]);
+      if (list.length === 1 && cs[list[0]].alone) continue;   // 単独では攻撃できない
       res.push(list);
     }
     return res;
@@ -467,11 +688,13 @@ function flies(c) { return c.fly || c.tfly; }
 function isInd(c) { return c.ind || c.k.ind; }
 function isHex(c) { return c.hex || c.k.hx; }
 function canBlock(b, a) { return flies(a) ? (flies(b) || b.reach) : true; }
-const KW_KEYS = ['fs', 'ds', 'dt', 'tr', 'me', 'vg', 'll', 'ind', 'df', 'hx', 'wd', 'hs'];
+// alone＝単独では攻撃できない、art＝アーティファクト、kl＝クリンゴン、mv＝マナ総量、tok＝トークン（スター・トレック用）
+const KW_KEYS = ['fs', 'ds', 'dt', 'tr', 'me', 'vg', 'll', 'ind', 'df', 'hx', 'wd', 'hs', 'alone', 'art', 'kl', 'mv', 'tok'];
 function kwOf(b) { const k = {}; for (const x of KW_KEYS) if (b[x]) k[x] = b[x]; return k; }
 function newCreature(b) {
   return { p: b.p, t: b.t, fly: !!b.fly, reach: !!b.reach, k: kwOf(b), alive: true, inHand: false, sick: false, tap: false,
-    ctr: 0, tp: 0, tt: 0, dmg: 0, dtHit: false, fs: false, ind: false, hex: false, prev: false, tfly: false };
+    ctr: 0, tp: 0, tt: 0, dmg: 0, dtHit: false, fs: false, ind: false, hex: false, prev: false, tfly: false,
+    stun: 0, blink: false, tds: false, ttr: false, used: false };
 }
 let HC = {};   // 手札のクリーチャー: id('C0'...) → {side, slot, p, t, ..., flash, haste, cost}
 function cardCost(id) { return HC[id] ? HC[id].cost : CARDS[id].cost; }
@@ -480,17 +703,30 @@ function isCreatureCard(id) { return !!HC[id]; }
 // クリーチャーの複製（newCreature と同じ項目を直接書き写す。Object.assign より速く、ゴミも出にくい。k は共有して変更しない）
 function cloneCr(c) {
   return { p: c.p, t: c.t, fly: c.fly, reach: c.reach, k: c.k, alive: c.alive, inHand: c.inHand, sick: c.sick, tap: c.tap,
-    ctr: c.ctr, tp: c.tp, tt: c.tt, dmg: c.dmg, dtHit: c.dtHit, fs: c.fs, ind: c.ind, hex: c.hex, prev: c.prev, tfly: c.tfly };
+    ctr: c.ctr, tp: c.tp, tt: c.tt, dmg: c.dmg, dtHit: c.dtHit, fs: c.fs, ind: c.ind, hex: c.hex, prev: c.prev, tfly: c.tfly,
+    stun: c.stun, blink: c.blink, tds: c.tds, ttr: c.ttr, used: c.used };
 }
 function clone(s) {
   return {
     ply: s.ply, act: s.act, life: s.life.slice(), hand: [s.hand[0].slice(), s.hand[1].slice()], lands: s.lands, mana: s.mana.slice(), phase: s.phase,
-    quiet: s.quiet, pp: s.pp, tkey: s.tkey,
+    quiet: s.quiet, pp: s.pp, tkey: s.tkey, pl: s.pl, sacq: s.sacq,
     cr: [s.cr[0].map(cloneCr), s.cr[1].map(cloneCr)],
     atk: s.atk, blk: s.blk ? s.blk.slice() : null,
-    win: s.win ? { prio: s.win.prio, passes: s.win.passes, stack: s.win.stack.map(x => ({ c: x.c, by: x.by, tg: x.tg.slice(), kick: x.kick })) } : null,
+    win: s.win ? { prio: s.win.prio, passes: s.win.passes, stack: s.win.stack.map(cloneSt) } : null,
   };
 }
+
+// スタックの呪文（m＝モード、x＝X の値、sac＝生け贄にしたクリーチャー、ctd＝打ち消された）
+function cloneSt(x) {
+  const y = { c: x.c, by: x.by, tg: x.tg.slice(), kick: x.kick };
+  if (x.m !== undefined) y.m = x.m;
+  if (x.x) y.x = x.x;
+  if (x.sac !== undefined) y.sac = x.sac;
+  if (x.ctd) y.ctd = true;
+  return y;
+}
+// プレイヤーの状態（ターン終了時まで）：s.pl のビット。PL_PREV＝そのプレイヤーへのダメージを軽減、PL_HEX＝そのプレイヤーは呪禁
+const PL_PREV = [1, 2], PL_HEX = [4, 8];
 
 function inCombat(s, side, i) {
   if (s.phase !== 'w2' && s.phase !== 'w3' && s.phase !== 'w4') return false;
@@ -541,7 +777,7 @@ function creatureOptions(s, by, id, res) {
 
 function wardCost(s, by, tg) {
   let w = 0;
-  for (const t of tg) if (t[0] !== 'P' && t[0] !== by) w += s.cr[t[0]][t[1]].k.wd || 0;
+  for (const t of tg) if (t[0] !== 'P' && t[0] !== 'S' && t[0] !== by) w += s.cr[t[0]][t[1]].k.wd || 0;
   return w;
 }
 
@@ -563,6 +799,7 @@ function ownKill(id, c, kick) {
 }
 const PRE_SPELLS = new Set(['STAB', 'ABRADE', 'DOWNFALL', 'BURST', 'BITE', 'WINGS', 'MOVE', 'REBUKE', 'FLIGHT']);
 function instantOptions(s, by, id, out) {
+  if (CARDS[id].set === 'trk') { trkOptions(s, by, id, out); return; }
   const C = CARDS[id], M = s.mana[by], opp = 1 - by;
   const stackEmpty = !s.win || s.win.stack.length === 0;
   const ph = s.phase;
@@ -669,14 +906,151 @@ function instantOptions(s, by, id, out) {
   for (const r of res) out.push(r);
 }
 
-function legalTarget(s, by, id, tg) {
-  if (tg[0] === 'P') return true;
+// ---------- スター・トレックのインスタント ----------
+// 戦闘前メインの窓（攻撃する側だけ）に唱えられるもの：ブロッカー候補を減らす除去・タップ（スタン）
+function trkPreOK(id, m) {
+  switch (id) {
+    case 'JIM': case 'EJECT': case 'GENESIS': case 'KHAN': case 'GUIDANCE': case 'PLASMA': case 'ENCOUNTER': return true;
+    case 'IMPOSSIBLE': case 'PHASERS': return m === 0;
+    case 'PERILS': case 'COURAGE': case 'DATHON': case 'CONSIDER': return m === 1;
+  }
+  return false;
+}
+const isArt = c => !!c.k.art;
+const artMV3 = c => !!c.k.art && !c.k.tok && (c.k.mv || 0) <= 3;
+// 打ち消し・そのほかで使う呪文のマナ総量
+function spellMV(x) { if (HC[x.c]) return HC[x.c].cost; return x.c === 'KHAN' ? 1 + (x.x || 0) : CARDS[x.c].mv; }
+// 攻撃クリーチャーがいる（＝クリーチャーが side を攻撃している）か
+function attackedBy(s, side) { return side !== s.act && (s.phase === 'w2' || s.phase === 'w3') && s.cr[s.act].some((c, i) => (s.atk >> i & 1) && c.alive); }
+// 2点ダメージ（未知との遭遇）で死ぬクリーチャーがいるか
+function dies2(c) { return c.alive && !isInd(c) && (T(c) <= 2 || c.dmg + 2 >= T(c) || c.dtHit); }
+function trkOptions(s, by, id, out) {
+  const C = CARDS[id], M = s.mana[by], opp = 1 - by, ph = s.phase;
+  const stackEmpty = !s.win || s.win.stack.length === 0;
+  const pre = ph === 'w1' && stackEmpty;
+  if (pre && by !== s.act) return;
+  const trickTime = !stackEmpty || ph === 'w3';
+  const own = [], foe = [];
+  s.cr[by].forEach((c, i) => { if (c.alive) own.push(i); });
+  s.cr[opp].forEach((c, i) => {
+    if (!c.alive || isHex(c)) return;
+    if (pre && c.tap) return;   // 戦闘前：ブロッカー候補（アンタップ）だけ
+    if (stackEmpty && ph === 'w2') { if (!(opp === s.act ? (s.atk >> i & 1) : !c.tap)) return; }
+    if (stackEmpty && ph === 'w3' && !inCombat(s, opp, i)) return;
+    foe.push(i);
+  });
+  const attacking = i => opp === s.act && inCombat(s, opp, i);
+  const res = [];
+  const add = (tg, base, ex) => {
+    const cost = base + wardCost(s, by, tg);
+    if (cost > M) return;
+    const o = Object.assign({ card: id, tg, kick: false, cost }, ex || {});
+    if (pre && !trkPreOK(id, o.m)) return;
+    res.push(o);
+  };
+  const oppSpells = () => { const r = []; if (!stackEmpty) s.win.stack.forEach((x, k) => { if (x.by === opp && !x.ctd) r.push(k); }); return r; };
+  const stunTargets = () => {   // スタン：戦闘前・攻撃宣言の後（攻撃側はブロッカー候補、防御側は攻撃クリーチャー）・ターン終了時
+    if (!stackEmpty || ph === 'w3') return [];
+    return foe;
+  };
+  // ターン終了時：自分のターンなら攻撃してタップしたクリーチャー、相手のターンならスタンで止まっているクリーチャー
+  const ownLater = () => { const r = []; if (stackEmpty && ph === 'w4') s.cr[by].forEach((c, i) => { if (c.alive && c.tap && (by === s.act || c.stun)) r.push(i); }); return r; };
+  switch (id) {
+    case 'GOODDAY': case 'SHIELDS': case 'IDENTITY':
+      if (trickTime) for (const i of own) if (id !== 'IDENTITY' || s.cr[by][i].k.kl) add([[by, i]], C.cost);
+      break;
+    case 'DOCTOR': case 'PRIORITY': {   // 戦闘中か対応で。ターン終了時は、タップ状態の自分のクリーチャーをアンタップ／明滅して次のブロックに使う
+      const ts = trickTime ? own : ownLater();
+      for (const i of ts) add([[by, i]], C.cost);
+      break;
+    }
+    case 'NEEDS':
+      if (trickTime) for (const i of own) add([], C.cost, { sac: i });
+      break;
+    case 'REDALERT':
+      if (trickTime && own.length) add([], attackedBy(s, by) ? 1 : 3);
+      break;
+    case 'PHASERS':
+      for (const i of stunTargets()) add([[opp, i]], C.cost, { m: 0 });
+      if (!pre && (ph === 'w2' || ph === 'w3' || !stackEmpty)) for (const i of foe) if (attacking(i)) add([[opp, i]], C.cost, { m: 1 });
+      break;
+    case 'CONSIDER':
+      for (const k of oppSpells()) add([['S', k]], C.cost, { m: 0 });
+      for (const i of stunTargets()) add([[opp, i]], C.cost, { m: 1 });
+      break;
+    case 'ILLOGICAL':
+      for (const k of oppSpells()) {
+        if (spellMV(s.win.stack[k]) <= 2) add([['S', k]], C.cost);
+        else add([['S', k]], C.cost + C.kickCost, { kick: true });
+      }
+      break;
+    case 'GUIDANCE':
+      for (const i of foe) add([[opp, i]], attacking(i) ? 3 : 4);
+      break;
+    case 'EJECT':
+      for (const i of foe) {
+        add([[opp, i]], C.cost);
+        if (T(s.cr[opp][i]) > 2) for (const j of own) add([[opp, i]], C.cost, { kick: true, sac: j });
+      }
+      break;
+    case 'JIM': case 'GENESIS':
+      for (const i of foe) add([[opp, i]], C.cost);
+      break;
+    case 'KHAN':
+      for (const i of foe) {
+        const c = s.cr[opp][i], w = c.k.wd || 0, maxX = M - 1 - w;
+        if (maxX < 1) continue;
+        const need = isInd(c) ? Infinity : Math.max(1, Math.ceil((T(c) - c.dmg) / 2));   // 倒せる最小の X
+        const xs = need > maxX ? [maxX] : [need, need + 1, need + 2].filter(x => x <= maxX);   // 対応の強化に備えて大きめの X も
+        for (const x of xs) add([[opp, i]], 1 + x, { x });
+      }
+      break;
+    case 'PLASMA':
+      for (const i of foe) add([[opp, i]], C.cost);
+      if (s.life[opp] <= 3 && !(s.pl & (PL_PREV[opp] | PL_HEX[opp]))) add([['P', opp]], C.cost);   // プレイヤーへは致死のときだけ
+      break;
+    case 'IMPOSSIBLE':
+      for (const i of foe) add([[opp, i]], C.cost, { m: 0 });
+      if (stackEmpty && s.life[opp] <= 2) add([], C.cost, { m: 1 });   // ライフを失わせるのは、それで勝てるときだけ
+      break;
+    case 'ENCOUNTER':
+      if (stackEmpty && (s.cr[0].some(dies2) || s.cr[1].some(dies2) || s.life[opp] <= 2)) add([], C.cost);
+      break;
+    case 'PERILS':
+      if (trickTime) for (const i of own) add([[by, i]], C.cost, { m: 0 });
+      for (const i of foe) if (isArt(s.cr[opp][i])) add([[opp, i]], C.cost, { m: 1 });
+      break;
+    case 'DATHON':
+      if (trickTime) for (const i of own) add([[by, i]], C.cost, { m: 0 });
+      if (s.cr[opp].some(c => c.alive && isArt(c) && !c.k.tok)) add([], C.cost, { m: 1 });
+      break;
+    case 'COURAGE':
+      if (trickTime) add([], C.cost, { m: 0 });
+      for (const i of foe) if (artMV3(s.cr[opp][i])) add([[opp, i]], C.cost, { m: 1 });
+      break;
+  }
+  for (const r of res) out.push(r);
+}
+
+function legalTarget(s, by, id, tg, x) {
+  if (tg[0] === 'P') return !(s.pl & PL_HEX[tg[1]]) || tg[1] === by;
+  if (tg[0] === 'S') {   // 呪文が対象（打ち消し）
+    const y = s.win && s.win.stack[tg[1]];
+    if (!y || y.ctd) return false;
+    return id !== 'ILLOGICAL' || x.kick || spellMV(y) <= 2;
+  }
   const [side, i] = tg, c = s.cr[side][i];
   if (!c.alive) return false;
   if (isHex(c) && side !== by) return false;
   if (id === 'JOUST' && !inCombat(s, side, i)) return false;
   if (id === 'WINGS' && !flies(c)) return false;
   if (id === 'MOVE' && P(c) < 4) return false;
+  if (x && CARDS[id].set === 'trk') {
+    if (id === 'PHASERS' && x.m === 1 && !(side === s.act && inCombat(s, side, i))) return false;   // 攻撃クリーチャーだけ
+    if (id === 'IDENTITY' && !c.k.kl) return false;
+    if (id === 'PERILS' && x.m === 1 && !isArt(c)) return false;
+    if (id === 'COURAGE' && x.m === 1 && !artMV3(c)) return false;
+  }
   return true;
 }
 
@@ -688,11 +1062,12 @@ function resolveSpell(s, x, ev) {
     ev.push({ t: 'resolve', by, c: id }); ev.push({ t: 'enter', side: H.side, i: H.slot });
     return;
   }
-  const ok = x.tg.map(tg => legalTarget(s, by, id, tg));
-  if (!ok.some(Boolean) || (id === 'BITE' && !ok[1])) { ev.push({ t: 'fizzle', by, c: id }); return; }
+  const ok = x.tg.map(tg => legalTarget(s, by, id, tg, x));
+  if ((x.tg.length && !ok.some(Boolean)) || (id === 'BITE' && !ok[1])) { ev.push({ t: 'fizzle', by, c: id }); return; }
   ev.push({ t: 'resolve', by, c: id });
   const cr = tg => s.cr[tg[0]][tg[1]];
   const tg0 = x.tg[0];
+  if (CARDS[id].set === 'trk') { resolveTrk(s, x, ev, cr, tg0); sba(s, ev); return; }
   switch (id) {
     case 'GG': { const c = cr(tg0); c.tp += 3; c.tt += 3; break; }
     case 'STAB': { const c = cr(tg0); c.tp -= 2; c.tt -= 2; break; }
@@ -728,6 +1103,81 @@ function resolveSpell(s, x, ev) {
   sba(s, ev);
 }
 
+// ダメージ（プレイヤーへは軽減を考える）
+function dealTo(s, tg, n, ev) {
+  if (tg[0] === 'P') {
+    if (s.pl & PL_PREV[tg[1]]) { ev.push({ t: 'prevent', side: tg[1], n }); return; }
+    s.life[tg[1]] -= n; ev.push({ t: 'face', side: tg[1], n });
+  } else s.cr[tg[0]][tg[1]].dmg += n;
+}
+function destroy(s, side, i, ev) {
+  const c = s.cr[side][i];
+  if (c.alive && !isInd(c)) { c.alive = false; ev.push({ t: 'die', side, i }); }
+}
+// タップしてスタン・カウンターを置く／アンタップする（スタン・カウンターがあれば代わりに1個取り除く）
+function stunC(s, side, i, ev) { const c = s.cr[side][i]; c.tap = true; c.stun++; ev.push({ t: 'stun', side, i }); }
+function untapC(c) { if (!c.tap) return; if (c.stun > 0) c.stun--; else c.tap = false; }
+function resolveTrk(s, x, ev, cr, tg0) {
+  const id = x.c, by = x.by, opp = 1 - by;
+  switch (id) {
+    case 'GOODDAY': { cr(tg0).tp += 2; break; }
+    case 'DOCTOR': { const c = cr(tg0); c.ctr += 1; untapC(c); c.tp += 1; c.tt += 1; ev.push({ t: 'ctr', side: tg0[0], i: tg0[1] }); break; }
+    case 'SHIELDS': { const c = cr(tg0); c.hex = true; c.ind = true; c.ctr += 1; ev.push({ t: 'ctr', side: tg0[0], i: tg0[1] }); break; }
+    case 'NEEDS':
+      for (const c of s.cr[by]) if (c.alive) { c.hex = true; c.ind = true; }
+      s.pl |= PL_PREV[by] | PL_HEX[by];
+      break;
+    case 'PHASERS':
+      if (x.m === 0) stunC(s, tg0[0], tg0[1], ev); else cr(tg0).dmg += 3;
+      break;
+    case 'CONSIDER':
+      if (x.m === 0) {
+        const y = s.win.stack[tg0[1]];
+        if (s.mana[y.by] >= 3) { s.mana[y.by] -= 3; ev.push({ t: 'pay', side: y.by, n: 3, c: y.c }); }
+        else { y.ctd = true; ev.push({ t: 'countered', c: y.c, by: y.by }); }
+      } else if (tg0) stunC(s, tg0[0], tg0[1], ev);
+      break;
+    case 'ILLOGICAL': { const y = s.win.stack[tg0[1]]; y.ctd = true; ev.push({ t: 'countered', c: y.c, by: y.by }); break; }
+    case 'GUIDANCE': { const c = cr(tg0); c.alive = false; ev.push({ t: 'die', side: tg0[0], i: tg0[1], lib: true }); break; }
+    case 'PRIORITY': { const c = cr(tg0); c.alive = false; c.blink = true; ev.push({ t: 'blink', side: tg0[0], i: tg0[1] }); break; }
+    case 'EJECT': { const c = cr(tg0), d = x.kick ? 6 : 2; c.tp -= d; c.tt -= d; break; }
+    case 'JIM': destroy(s, tg0[0], tg0[1], ev); break;
+    case 'IMPOSSIBLE':
+      if (x.m === 0) {
+        destroy(s, tg0[0], tg0[1], ev);
+        let n = 0;   // そのコントローラーが 1/1 の士官トークンを2体（あらかじめ用意した枠を使う）
+        s.cr[tg0[0]].forEach((c, i) => { if (n < 2 && c.k.tok && !c.used) { c.used = true; c.alive = true; c.sick = true; n++; ev.push({ t: 'enter', side: tg0[0], i, tok: true }); } });
+      } else {
+        for (const sd of [by, opp]) { s.life[sd] -= 2; ev.push({ t: 'lose', side: sd, n: 2 }); }
+      }
+      break;
+    case 'ENCOUNTER':
+      for (const side of [0, 1]) for (const c of s.cr[side]) if (c.alive) c.dmg += 2;
+      for (const sd of [by, opp]) dealTo(s, ['P', sd], 2, ev);
+      break;
+    case 'GENESIS': cr(tg0).dmg += 6; break;
+    case 'KHAN': cr(tg0).dmg += 2 * (x.x || 0); break;
+    case 'PERILS':
+      if (x.m === 0) { const c = cr(tg0); c.tp += 3; c.tt += 2; } else destroy(s, tg0[0], tg0[1], ev);
+      break;
+    case 'PLASMA': dealTo(s, tg0, 3, ev); break;
+    case 'REDALERT': for (const c of s.cr[by]) if (c.alive) c.tp += 2; break;
+    case 'IDENTITY': { const c = cr(tg0); c.tp += 1; c.tt += 1; c.tds = true; break; }
+    case 'DATHON':
+      if (x.m === 0) { const c = cr(tg0); c.tp += 3; c.tt += 3; c.ttr = true; }
+      else {
+        const arts = []; s.cr[opp].forEach((c, i) => { if (c.alive && isArt(c) && !c.k.tok) arts.push(i); });
+        if (arts.length === 1) { s.cr[opp][arts[0]].alive = false; ev.push({ t: 'die', side: opp, i: arts[0], sac: true }); }
+        else if (arts.length > 1) s.sacq = opp;   // どれを生け贄にするかは相手が選ぶ（次の決定）
+      }
+      break;
+    case 'COURAGE':
+      if (x.m === 0) { s.life[by] += 2; ev.push({ t: 'gain', side: by, n: 2 }); }
+      else destroy(s, tg0[0], tg0[1], ev);
+      break;
+  }
+}
+
 // ---------- 戦闘ダメージ（共通処理 ccCombat を使う） ----------
 function combatDamage(s0) {
   const act = s0.act, def = 1 - act;
@@ -736,17 +1186,17 @@ function combatDamage(s0) {
   A.forEach((c, i) => { if (s0.atk >> i & 1) aIdx.push(i); });
   const att = aIdx.map(i => {
     const c = A[i];
-    return { P: P(c), T: T(c), dmg: c.dmg, dt: !!c.k.dt, tr: !!c.k.tr, ll: !!c.k.ll, ind: isInd(c), prev: c.prev, fs: c.fs || !!c.k.fs, ds: !!c.k.ds,
+    return { P: P(c), T: T(c), dmg: c.dmg, dt: !!c.k.dt, tr: !!c.k.tr || c.ttr, ll: !!c.k.ll, ind: isInd(c), prev: c.prev, fs: c.fs || !!c.k.fs, ds: !!c.k.ds || c.tds,
       alive: c.alive, blocked: s0.blk.some(x => x === i) };
   });
   const blk = [];
   D.forEach((c, j) => {
     if (s0.blk[j] < 0) return;
     bIdx.push(j);
-    blk.push({ P: P(c), T: T(c), dmg: c.dmg, dt: !!c.k.dt, ll: !!c.k.ll, ind: isInd(c), prev: c.prev, fs: c.fs || !!c.k.fs, ds: !!c.k.ds,
+    blk.push({ P: P(c), T: T(c), dmg: c.dmg, dt: !!c.k.dt, ll: !!c.k.ll, ind: isInd(c), prev: c.prev, fs: c.fs || !!c.k.fs, ds: !!c.k.ds || c.tds,
       alive: c.alive, target: aIdx.indexOf(s0.blk[j]) });
   });
-  const outs = ccCombat(att, blk);
+  const outs = ccCombat(att, blk, !!(s0.pl & PL_PREV[def]));
   const seen = new Set(), res = [];
   for (const o0 of outs) {
     const o = ccEffective(o0, s0.life[def]);   // 先制ダメージで決着したら通常ダメージは起きない
@@ -769,9 +1219,18 @@ function endTurn(s, ev) {
   // お互いに2ターン続けて何もしなかった（攻撃も呪文もなし）→ 同じ局面のくり返し（にらみ合い）で決着つかず
   if (s.quiet && s.pp) s.loopDraw = true;
   s.pp = s.quiet; s.quiet = true;
-  for (const side of [0, 1]) for (const c of s.cr[side]) { c.tp = c.tt = c.dmg = 0; c.dtHit = c.fs = c.ind = c.hex = c.prev = c.tfly = false; }
+  // 終了ステップの開始時：追放していたクリーチャー（プライオリティの試練）が戻る。新しいオブジェクトなので、カウンターもタップもなし
+  for (const side of [0, 1]) s.cr[side].forEach((c, i) => {
+    if (!c.blink) return;
+    c.blink = false;
+    if (c.k.tok) return;   // トークンは戻らない
+    c.alive = true; c.tap = false; c.sick = true; c.ctr = 0; c.stun = 0;
+    ev.push({ t: 'return', side, i });
+  });
+  for (const side of [0, 1]) for (const c of s.cr[side]) { c.tp = c.tt = c.dmg = 0; c.dtHit = c.fs = c.ind = c.hex = c.prev = c.tfly = c.tds = c.ttr = false; }
+  s.pl = 0;
   s.act = 1 - s.act; s.ply++;
-  for (const c of s.cr[s.act]) { c.tap = false; c.sick = false; }     // アンタップ・召喚酔いが解ける
+  for (const c of s.cr[s.act]) { untapC(c); c.sick = false; }     // アンタップ（スタン・カウンターがあれば代わりに取り除く）・召喚酔いが解ける
   s.mana[s.act] = s.lands[s.act];                                      // 土地もアンタップ
   s.atk = 0; s.blk = null; s.win = null;
   s.phase = 'w1'; // 戦闘前メイン（速攻クリーチャー用）。戦闘前のインスタントは「前のターンの終了時(w4)」に統合
@@ -784,7 +1243,7 @@ function endTurn(s, ev) {
 // repV は手札のない局面だけを基本用エンジンのキーで持つ（基本用エンジンに切り替えた先でのくり返しの判定用）
 function turnKey(s) {
   let k = s.act + '|' + s.life[0] + ',' + s.life[1] + '|' + s.hand[0].join('.') + ',' + s.hand[1].join('.') + '|' + s.mana[0] + ',' + s.mana[1] + '|';
-  for (const side of [0, 1]) for (const c of s.cr[side]) k += c.alive ? (c.tap ? 'T' : 'U') + (c.sick ? 's' : '') + c.ctr + ';' : 'x;';
+  for (const side of [0, 1]) for (const c of s.cr[side]) k += c.alive ? (c.tap ? 'T' : 'U') + (c.sick ? 's' : '') + c.ctr + (c.stun ? 'z' + c.stun : '') + ';' : c.used ? 'X;' : 'x;';
   return k;
 }
 const repPath = new Map(), repV = new Map();
@@ -824,11 +1283,15 @@ function endBonus(s, iWin) {
   return Math.max(-400, Math.min(400, 32 * v + cl(s.life[0]) - cl(s.life[1]))) / 1024;
 }
 function terminal(s) {
+  if (s.life[0] <= 0 && s.life[1] <= 0) return 0;   // 両方のライフが同時に0以下：引き分け（決着つかず）
   if (s.life[1] <= 0) return WIN - s.ply + endBonus(s, true);
   if (s.life[0] <= 0) return -WIN + s.ply + endBonus(s, false);
   return null;
 }
 
+function anyStun(s) { for (const side of [0, 1]) for (const c of s.cr[side]) if (c.alive && c.stun) return true; return false; }
+// 単独では攻撃できないクリーチャーが1体だけで攻撃する組み合わせか
+function aloneOnly(cs, list) { return list.length === 1 && !!(cs[list[0]].k ? cs[list[0]].k.alone : cs[list[0]].alone); }
 function canAttack(c) { return c.alive && !c.tap && !c.k.df && (!c.sick || c.k.hs); }
 function handCount(s) { return s.hand[0].length + s.hand[1].length; }
 
@@ -846,7 +1309,7 @@ function advance(s, ev, maxPly) {
     switch (s.phase) {
       case 'w1': case 'w2': case 'w3': case 'w4': {
         if (!s.win) {
-          if (s.phase === 'w1' && vanillaHook && !disableVanilla && s.ply > 0 && (handCount(s) === 0 || s.ply >= trickPly)) {
+          if (s.phase === 'w1' && vanillaHook && !disableVanilla && s.ply > 0 && (handCount(s) === 0 || s.ply >= trickPly) && !anyStun(s)) {
             let v = vanillaHook(s);
             const hd = s.hand[0].length - s.hand[1].length;
             v += Math.abs(v) < 900 ? 12 * hd : 32 * hd / 1024;   // 決着する場合は、決着時の比べ方（数の差1つ＝32/1024）にそろえる
@@ -855,9 +1318,11 @@ function advance(s, ev, maxPly) {
           openWindow(s, s.phase);
         }
         const w = s.win;
+        if (s.sacq >= 0) { s.dec = s.sacq; return s; }   // 生け贄にするアーティファクトを選ぶ
         if (w.passes >= 2) {
           if (w.stack.length === 0) { nextPhase(s, ev); continue; }
           const x = w.stack.pop();
+          if (x.ctd) { ev.push({ t: 'gone', by: x.by, c: x.c }); w.passes = 0; w.prio = s.act; continue; }   // 打ち消された呪文
           resolveSpell(s, x, ev);
           w.passes = 0; w.prio = s.act;
           continue;
@@ -916,18 +1381,25 @@ function vanillaValue(s, maxPly) {
 function childThunks(s, maxPly) {
   const out = [];
   const mk = build => out.push(() => { const [ns, ev] = build(); delete ns.dec; return { ev, s: advance(ns, ev, maxPly) }; });
+  if (s.sacq >= 0) {   // 生け贄にするアーティファクトを選ぶ（シャカ）
+    const sd = s.sacq;
+    s.cr[sd].forEach((c, i) => {
+      if (!c.alive || !isArt(c) || c.k.tok) return;
+      mk(() => { const ns = clone(s); ns.sacq = -1; ns.cr[sd][i].alive = false; return [ns, [{ t: 'die', side: sd, i, sac: true }]]; });
+    });
+    return out;
+  }
   switch (s.phase) {
     case 'w1': case 'w2': case 'w3': case 'w4': {
       const p = s.win.prio;
       mk(() => { const ns = clone(s); ns.win.passes++; ns.win.prio = 1 - p; return [ns, []]; });
       for (const o of castOptions(s, p)) {
         mk(() => {
-          const ns = clone(s);
-          ns.hand[p].splice(ns.hand[p].indexOf(o.card), 1);
-          ns.mana[p] -= o.cost;
-          ns.win.stack.push({ c: o.card, by: p, tg: o.tg, kick: !!o.kick });
-          ns.win.prio = 1 - p; ns.win.passes = 1; ns.quiet = false;
-          return [ns, [{ t: 'cast', by: p, c: o.card, tg: o.tg, kick: !!o.kick, resp: s.win.stack.length > 0 }]];
+          const ns = clone(s), ev = [];
+          payCast(ns, p, o, ev);
+          ns.win.prio = 1 - p; ns.win.passes = 1;
+          ev.unshift(castEv(p, o, s.win.stack.length > 0));
+          return [ns, ev];
         });
       }
       break;
@@ -936,6 +1408,7 @@ function childThunks(s, maxPly) {
       const A = s.cr[s.act];
       const avail = []; A.forEach((c, i) => { if (canAttack(c)) avail.push(i); });
       for (let m = 0; m < (1 << avail.length); m++) {
+        if (aloneOnly(A, avail.filter((_, j) => m >> j & 1))) continue;   // 単独では攻撃できない
         mk(() => {
           const ns = clone(s); let mask = 0;
           avail.forEach((i, j) => { if (m >> j & 1) { mask |= 1 << i; if (!ns.cr[s.act][i].k.vg) ns.cr[s.act][i].tap = true; } });
@@ -977,6 +1450,27 @@ function childThunks(s, maxPly) {
   }
   return out;
 }
+// 呪文を唱える：手札から出し、マナと追加コスト（生け贄）を払ってスタックに置く
+function payCast(ns, p, o, ev) {
+  ns.hand[p].splice(ns.hand[p].indexOf(o.card), 1);
+  ns.mana[p] -= o.cost;
+  const x = { c: o.card, by: p, tg: o.tg, kick: !!o.kick };
+  if (o.m !== undefined) x.m = o.m;
+  if (o.x) x.x = o.x;
+  if (o.sac !== undefined) {
+    x.sac = o.sac;
+    const c = ns.cr[p][o.sac]; c.alive = false; ev.push({ t: 'die', side: p, i: o.sac, sac: true });
+  }
+  if (!ns.win) ns.win = { prio: p, passes: 0, stack: [] };
+  ns.win.stack.push(x); ns.quiet = false;
+}
+function castEv(p, o, resp) {
+  const e = { t: 'cast', by: p, c: o.card, tg: o.tg, kick: !!o.kick, resp };
+  if (o.m !== undefined) e.m = o.m;
+  if (o.x) e.x = o.x;
+  if (o.sac !== undefined) e.sac = o.sac;
+  return e;
+}
 function children(s, maxPly) { return childThunks(s, maxPly).map(f => f()); }
 
 function heuristic(s) {
@@ -995,9 +1489,12 @@ function keyOf(s, noPly) { return s.phase + (noPly ? '' : s.ply) + keyRest(s); }
 function keyRest(s) {
   let k = (s.quiet ? 'q' : '') + (s.pp ? 'p' : '') + '|' + s.act + '|' + s.life[0] + ',' + s.life[1] + '|' + s.hand[0].join('.') + ',' + s.hand[1].join('.') + '|' + s.mana[0] + ',' + s.mana[1] + '|' + s.atk + '|' + (s.blk ? s.blk.join('.') : '') + '|';
   for (const side of [0, 1]) for (const c of s.cr[side]) {
-    k += c.alive ? (c.tap ? 'T' : 'U') + (c.sick ? 's' : '') + c.ctr + ',' + c.tp + ',' + c.tt + ',' + c.dmg + (c.dtHit ? 'd' : '') + (c.fs ? 'f' : '') + (c.ind ? 'i' : '') + (c.hex ? 'h' : '') + (c.prev ? 'p' : '') + (c.tfly ? 'y' : '') + ';' : 'x;';
+    k += c.alive ? (c.tap ? 'T' : 'U') + (c.sick ? 's' : '') + c.ctr + ',' + c.tp + ',' + c.tt + ',' + c.dmg + (c.dtHit ? 'd' : '') + (c.fs ? 'f' : '') + (c.ind ? 'i' : '') + (c.hex ? 'h' : '') + (c.prev ? 'p' : '') + (c.tfly ? 'y' : '')
+      + (c.stun ? 'z' + c.stun : '') + (c.tds ? 'D' : '') + (c.ttr ? 'R' : '') + ';' : c.blink ? 'b;' : c.used ? 'X;' : 'x;';
   }
-  if (s.win) k += '|' + s.win.prio + s.win.passes + s.win.stack.map(x => x.c + x.by + JSON.stringify(x.tg)).join('/');
+  if (s.pl) k += '|P' + s.pl;
+  if (s.sacq >= 0) k += '|S' + s.sacq;
+  if (s.win) k += '|' + s.win.prio + s.win.passes + s.win.stack.map(x => x.c + x.by + JSON.stringify(x.tg) + (x.m !== undefined ? 'm' + x.m : '') + (x.x ? 'x' + x.x : '') + (x.kick ? 'k' : '') + (x.ctd ? 'c' : '')).join('/');
   return k;
 }
 
@@ -1165,12 +1662,17 @@ function initialState(board, life, hand, lands, tappedOp) {
   const s = {
     ply: 0, act: 0, life: life.slice(), hand: [hand[0].slice(), hand[1].slice()], lands: lands.slice(), mana: lands.slice(), phase: 'atk',
     quiet: true, pp: false,   // quiet: このターンまだ誰も攻撃も呪文もしていない / pp: 前のターンがそうだった
-    cr: [board.me.map(newCreature), board.op.map(newCreature)], atk: 0, blk: null, win: null,
+    cr: [board.me.map(newCreature), board.op.map(newCreature)], atk: 0, blk: null, win: null, pl: 0, sacq: -1,
   };
   for (const id of Object.keys(HC)) {
     const H = HC[id], c = newCreature(Object.assign({}, H, { hs: H.haste }));
     c.alive = false; c.inHand = true;
     s.cr[H.side][H.slot] = c;
+  }
+  // 不可能な選択のトークン（1/1）の枠：相手の手札にあれば2体ぶん（手札のクリーチャーの後ろ）
+  for (const side of [0, 1]) {
+    const n = hand[1 - side].filter(id => id === 'IMPOSSIBLE').length * 2;
+    for (let k = 0; k < n; k++) { const c = newCreature({ p: 1, t: 1, tok: true }); c.alive = false; s.cr[side].push(c); }
   }
   s.cr[1].forEach((c, i) => { if (tappedOp >> i & 1) c.tap = true; });
   return s;
@@ -1184,13 +1686,18 @@ function preCastStates(s0) {
   const sw = clone(s0); sw.phase = 'w1'; sw.win = { prio: 0, passes: 0, stack: [] };
   const po = []; for (const id of new Set(sw.hand[0])) if (!isCreatureCard(id)) instantOptions(sw, 0, id, po);
   return po.map(o => {
-    const s2 = clone(sw);
-    s2.hand[0].splice(s2.hand[0].indexOf(o.card), 1); s2.mana[0] -= o.cost;
-    s2.win.stack.push({ c: o.card, by: 0, tg: o.tg, kick: !!o.kick }); s2.win.prio = 1; s2.win.passes = 1; s2.quiet = false;
-    return { pre: { card: o.card, tg: o.tg, kick: !!o.kick }, s: s2, ev: [{ t: 'cast', by: 0, c: o.card, tg: o.tg, kick: !!o.kick, resp: false }] };
+    const s2 = clone(sw), ev = [];
+    payCast(s2, 0, o, ev); s2.win.prio = 1; s2.win.passes = 1;
+    const pre = { card: o.card, tg: o.tg, kick: !!o.kick };
+    if (o.m !== undefined) pre.m = o.m;
+    if (o.x) pre.x = o.x;
+    if (o.sac !== undefined) pre.sac = o.sac;
+    ev.unshift(castEv(0, o, false));
+    return { pre, s: s2, ev };
   });
 }
-const samePre = (a, b) => a && b && a.card === b.card && JSON.stringify(a.tg) === JSON.stringify(b.tg) && !!a.kick === !!b.kick;
+const samePre = (a, b) => a && b && a.card === b.card && JSON.stringify(a.tg) === JSON.stringify(b.tg) && !!a.kick === !!b.kick
+  && a.m === b.m && (a.x || 0) === (b.x || 0) && a.sac === b.sac;
 // 2段階の2段目：戦闘開始時に pre を唱えた後、相手の最善の対応を追って、自分の攻撃宣言の直前まで進める。
 // その局面での攻撃の候補と評価を返す（自分の追加の対応はしない＝パスして進める）
 function afterPre(board, life, hand, lands, tappedOp, hc, pre, maxPly) {
@@ -1212,7 +1719,8 @@ function afterPreIn(board, hc, solver, pv, maxPly, s0) {
   }
   const snap = {
     life: cur.life.slice(), mana: cur.mana.slice(), hand: [cur.hand[0].slice(), cur.hand[1].slice()],
-    cr: cur.cr.map(side => side.map(c => ({ alive: c.alive, fs: c.fs, hex: c.hex, tp: c.tp, tt: c.tt, ctr: c.ctr, tap: c.tap, tfly: c.tfly, ind: c.ind, prev: c.prev, dmg: c.dmg }))),
+    cr: cur.cr.map(side => side.map(c => ({ alive: c.alive, fs: c.fs, hex: c.hex, tp: c.tp, tt: c.tt, ctr: c.ctr, tap: c.tap, tfly: c.tfly, ind: c.ind, prev: c.prev, dmg: c.dmg,
+      stun: c.stun, tds: c.tds, ttr: c.ttr, tok: !!c.k.tok, blink: c.blink }))),
   };
   let opts;
   const sv = st => { solver.resetCap(); const v = solver.search(st); return [v, solver.capped()]; };
@@ -1347,7 +1855,27 @@ function randHandCreature(side) {
   c.cost = Math.max(1, Math.min(5, Math.ceil((p + t) / 2) + nk));
   return c;
 }
-const optKey = o => (o.cast || '') + ':' + (o.pre ? 'pre:' + o.pre.card + JSON.stringify(o.pre.tg) : o.attackers.join());
+// 先打ちのモード・X・生け贄・キッカー（スター・トレック）も区別する（ファウンデーションズの問題では付かない）
+const preSuf = pr => (pr.m !== undefined ? 'm' + pr.m : '') + (pr.x ? 'x' + pr.x : '') + (pr.sac !== undefined ? 's' + pr.sac : '') + (pr.kick && CARDS[pr.card] && CARDS[pr.card].set === 'trk' ? 'k' : '');
+// ---------- スター・トレックの盤面・手札 ----------
+const TRK_W = { C: 4, U: 3, R: 1.5, M: 1 };   // 出やすさ（リミテッドで見かける頻度の目安）
+function pickTrk(list) {
+  const tot = list.reduce((t, c) => t + TRK_W[c.r], 0);
+  let r = Math.random() * tot;
+  for (const c of list) if ((r -= TRK_W[c.r]) < 0) return c;
+  return list[list.length - 1];
+}
+// 盤面のクリーチャー（エンジンが使う能力値とキーワード＋表示用の cid）
+function trkBoardCr(c) {
+  const o = { cid: c.cid, p: c.p, t: c.t, fly: !!c.fly, reach: !!c.reach };
+  for (const k of ['fs', 'ds', 'dt', 'tr', 'me', 'vg', 'll', 'ind', 'df', 'hx', 'wd', 'alone', 'art', 'kl', 'mv']) if (c[k]) o[k] = c[k];
+  return o;
+}
+function trkHandCr(side) {
+  const c = pickTrk(TRK_HAND);
+  return Object.assign(trkBoardCr(c), { side, flash: !!c.flash, haste: !c.flash, cost: c.mv });
+}
+const optKey = o => (o.cast || '') + ':' + (o.pre ? 'pre:' + o.pre.card + JSON.stringify(o.pre.tg) + preSuf(o.pre) : o.attackers.join());
 function instCost(id) { return CARDS[id].cost; }
 
 // ---------- 解く（フィルタなし。問題IDからの復元にも使う） ----------
@@ -1370,6 +1898,7 @@ function vanillaDeep(board, st, maxPly, budgetMs) {
   return opts;
 }
 function solveFdn(spec, tp, lazy = false) {
+  useSet(spec.set);
   vanillaCache.clear();
   const L = LEVELS[spec.level];
   const { board, life, hand, lands, tapped } = spec;
@@ -1385,7 +1914,7 @@ function solveFdn(spec, tp, lazy = false) {
   const opts = r.opts;
   const bc = gradeOptions(opts);
   const p = {
-    mode: 'fdn', level: spec.level, board, life, hand, lands, tapped, hc, maxPly: r.maxPly, best: bc, naiveBest,
+    mode: SET === 'trk' ? 'trk' : 'fdn', set: SET, level: spec.level, board, life, hand, lands, tapped, hc, maxPly: r.maxPly, best: bc, naiveBest,
     opts: opts.map(o => ({ cast: o.cast, pre: o.pre, attackers: o.attackers, value: o.value, grade: o.grade, c: o.c, line: o.line, capped: o.capped })),
   };
   if (lazy) p.lineFn = r.lineOf;   // 読み筋を後から作る関数（ワーカー内だけで使う）
@@ -1417,6 +1946,7 @@ function pickAfterPre(rs) {
   return { pick, varies };
 }
 function solveRead(spec, tp, lazy = false) {
+  useSet(spec.set);
   vanillaCache.clear();
   const L = READ_LEVELS[spec.level];
   const { board, life, hand, lands, tapped, scen } = spec;
@@ -1449,7 +1979,7 @@ function solveRead(spec, tp, lazy = false) {
     preRs.set(optKey(o), { rs, pick });
   }
   const maxEv = gradeRead(options);
-  const p = { mode: 'read', level: spec.level, board, life, tapped, hand: [hand[0], []], lands, hc, scen, probs, maxPly: depth, maxEv, opts: options };
+  const p = { mode: SET === 'trk' ? 'trkr' : 'read', set: SET, level: spec.level, board, life, tapped, hand: [hand[0], []], lands, hc, scen, probs, maxPly: depth, maxEv, opts: options };
   if (lazy) p.lineFn = (key, si) => preRs.has(key) ? preRs.get(key).rs[si].lineOf(preRs.get(key).pick[si]) : lineOfs[si](key);
   else for (const o of options) if (o.pre) { const x = preRs.get(optKey(o)); if (x) o.cells.forEach((c, si) => { c.line = x.rs[si].lineOf(x.pick[si]); }); }
   return p;
@@ -1460,8 +1990,9 @@ function randBoard(L) {
   if (L.swap && Math.random() < 0.5) [nm, no] = [no, nm];
   if (L.maxTotal && nm + no > L.maxTotal) { if (Math.random() < 0.5) nm--; else no--; }
   const board = { me: [], op: [] };
-  for (let i = 0; i < nm; i++) board.me.push(randCreature(L.flyP, L.kwP, L.kwMax));
-  for (let i = 0; i < no; i++) board.op.push(randCreature(L.flyP, L.kwP, L.kwMax));
+  const mk = SET === 'trk' ? () => trkBoardCr(pickTrk(TRK_CR)) : () => randCreature(L.flyP, L.kwP, L.kwMax);
+  for (let i = 0; i < nm; i++) board.me.push(mk());
+  for (let i = 0; i < no; i++) board.op.push(mk());
   board.me.sort((a, b) => b.p - a.p || b.t - a.t);
   board.op.sort((a, b) => b.p - a.p || b.t - a.t);
   let tapped = 0;
@@ -1474,9 +2005,10 @@ function randBoard(L) {
 function randMyHand(L, hc) {
   const hand = [];
   let inst = null, cre = null;
-  if (Math.random() < L.handP[0]) inst = CARD_IDS[rint(0, CARD_IDS.length - 1)];
-  if (Math.random() < L.creatureP[0]) cre = randHandCreature(0);
-  if (inst && cre && inst === 'REBUKE') inst = null;   // 光明の叱責はコストが変わるので組み合わせない
+  const ids = poolIds();
+  if (Math.random() < L.handP[0]) inst = ids[rint(0, ids.length - 1)];
+  if (Math.random() < L.creatureP[0]) cre = SET === 'trk' ? trkHandCr(0) : randHandCreature(0);
+  if (inst && cre && (inst === 'REBUKE' || CARDS[inst].minCost)) inst = null;   // コストが変わる呪文はクリーチャーと組み合わせない
   let lands;
   if (inst && cre) {
     const a = instCost(inst), b = cre.cost;
@@ -1484,7 +2016,7 @@ function randMyHand(L, hc) {
     if (lo > hi) return null;
     lands = rint(lo, hi);
   } else if (inst || cre) {
-    const c = inst ? (CARDS[inst].cost === 5 ? 2 : CARDS[inst].cost) : cre.cost;
+    const c = inst ? minCostOf(inst) : cre.cost;
     lands = rint(Math.min(5, c), 5);   // 手札は必ず唱えられる土地の枚数にする（光明の叱責はタップ状態が対象なら2マナ）
   } else lands = rint(1, 5);
   if (inst) hand.push(inst);
@@ -1500,6 +2032,16 @@ function noTarget(id, side, board, hc, hands) {
   const opp = 1 - side;
   const foes = (side === 0 ? board.op : board.me).concat(hc.filter(c => c.side === opp)).filter(c => !c.hx);   // 呪禁は対象にできない
   const mine = hands[side] || [], theirs = hands[opp] || [];
+  if (CARDS[id] && CARDS[id].set === 'trk') {
+    const ownCr = (side === 0 ? board.me : board.op).concat(hc.filter(c => c.side === side));
+    switch (id) {
+      case 'ILLOGICAL': return !theirs.some(x => x);                       // 打ち消す呪文が相手の手札にない
+      case 'IDENTITY': return !ownCr.some(c => c.kl);                      // 自分のクリンゴンがいない
+      case 'PHASERS': case 'GUIDANCE': case 'EJECT': case 'JIM': case 'GENESIS': case 'KHAN': return foes.length === 0;
+      case 'CONSIDER': return foes.length === 0 && !theirs.some(x => x);
+      default: return false;   // 自分のクリーチャー・プレイヤー・モードのどれかでいつも使える
+    }
+  }
   switch (id) {
     case 'BURST': return false;                                              // プレイヤーも対象にできる
     case 'GG': case 'SURE': case 'FLIGHT': case 'VEIL': case 'DIVINE': return false;   // 自分のクリーチャーはいつもいる
@@ -1523,12 +2065,12 @@ function tryPuzzle(levelName, lazy = false) {
   let opLands = rint(1, 5);
   if (Math.random() < L.handP[1]) {
     // 相手の手札も必ず唱えられる土地の枚数にする
-    if (Math.random() < L.creatureP[1]) { const c = randHandCreature(1); opHand.push('C' + hc.length); hc.push(c); opLands = rint(c.cost, 5); }
-    else { const id = CARD_IDS[rint(0, CARD_IDS.length - 1)]; opHand.push(id); const c = CARDS[id].cost === 5 ? 2 : CARDS[id].cost; opLands = rint(Math.min(5, c), 5); }
+    if (Math.random() < L.creatureP[1]) { const c = SET === 'trk' ? trkHandCr(1) : randHandCreature(1); opHand.push('C' + hc.length); hc.push(c); opLands = rint(c.cost, 5); }
+    else { const ids = poolIds(), id = ids[rint(0, ids.length - 1)]; opHand.push(id); const c = minCostOf(id); opLands = rint(Math.min(5, c), 5); }
   }
   if (!mine.hand.length && !opHand.length) return null;
   const life = [rint(L.life[0], L.life[1]), rint(L.life[0], L.life[1])];
-  const spec = { level: levelName, board, life, hand: [mine.hand, opHand], lands: [mine.lands, opLands], tapped, hc };
+  const spec = { level: levelName, set: SET, board, life, hand: [mine.hand, opHand], lands: [mine.lands, opLands], tapped, hc };
   if (hasDeadCard(0, board, hc, spec.hand) || hasDeadCard(1, board, hc, spec.hand)) return null;   // 対象をまったく取れないカードが手札にある
   // まず手札を4ターンだけ考える速い探索でふるいにかけ、通ったものだけ10ターン全部インスタントを考えて解き直す
   for (const tp of [PRE_TRICK, 0]) {
@@ -1552,7 +2094,8 @@ function fdnOK(p) {
   return opts.some(o => !o.cast && o.attackers && nb.includes(o.attackers.join()) && o.grade !== 'best');
 }
 
-function generate(levelName, budgetMs = 20000, lazy = false) {
+function generate(levelName, budgetMs = 20000, lazy = false, set = 'fdn') {
+  useSet(set);
   const t0 = Date.now(); let tries = 0;
   while (Date.now() - t0 < budgetMs) { tries++; const p = tryPuzzle(levelName, lazy); if (p) { p.tries = tries; p.ms = Date.now() - t0; return p; } }
   return null;
@@ -1588,12 +2131,13 @@ function tryRead(levelName, lazy = false) {
   if (!mine) return null;
   const opLands = rint(1, 5);
   // 相手の候補は、唱えられて、対象を取れるものだけ（自分の手札にある強化は相手を対象にしない前提）
-  const pool = CARD_IDS.filter(id => (id === 'REBUKE' ? opLands >= 2 : CARDS[id].cost <= opLands)
+  const pool = poolIds().filter(id => minCostOf(id) <= opLands
     && !noTarget(id, 1, board, hc, [mine.hand, [id]]));
   const cards = [];
   for (let guard = 0; cards.length < L.nCards && guard < 50; guard++) {
     if (Math.random() < L.creatureP[1]) {
-      const c = randHandCreature(1);
+      const c = SET === 'trk' ? trkHandCr(1) : randHandCreature(1);
+      if (SET === 'trk' && hc.some(d => d.side === 1 && d.cid === c.cid)) continue;   // 同じカードを候補に2回出さない
       if (c.cost > opLands) continue;
       cards.push('C' + hc.length); hc.push(c);
     } else {
@@ -1605,7 +2149,7 @@ function tryRead(levelName, lazy = false) {
   if (cards.length < L.nCards) return null;
   const scen = cards.concat([null]);
   if (hasDeadCard(0, board, hc, [mine.hand, cards])) return null;   // 自分の手札に、対象をまったく取れないカードがある
-  const spec = { level: levelName, board, life, tapped, hand: [mine.hand, []], lands: [mine.lands, opLands], scen, hc };
+  const spec = { level: levelName, set: SET, board, life, tapped, hand: [mine.hand, []], lands: [mine.lands, opLands], scen, hc };
   for (const tp of [PRE_TRICK, 0]) {
     let p;
     deadline = Date.now() + (tp ? 25000 : 60000);
@@ -1628,7 +2172,8 @@ function readOK(p, scen) {
   if (options.some(o => bestSets.every(s => s.has(optKey(o))) && (!o.pre || o.varies === false))) return false;
   return options.filter(o => o.grade === 'best').length / options.length <= 0.5;
 }
-function generateRead(levelName, budgetMs = 30000, lazy = false) {
+function generateRead(levelName, budgetMs = 30000, lazy = false, set = 'fdn') {
+  useSet(set);
   const t0 = Date.now(); let tries = 0;
   while (Date.now() - t0 < budgetMs) { tries++; const p = tryRead(levelName, lazy); if (p) { p.tries = tries; p.ms = Date.now() - t0; return p; } }
   return null;
@@ -1636,6 +2181,7 @@ function generateRead(levelName, budgetMs = 30000, lazy = false) {
 
 // 2段目（インスタント）：攻撃の候補を採点して返す
 function afterFdn(spec, pre, maxPly) {
+  useSet(spec.set);
   vanillaCache.clear();
   const r = afterPre(spec.board, spec.life, spec.hand, spec.lands, spec.tapped, spec.hc || [], pre, maxPly);
   if (!r) return null;
@@ -1644,6 +2190,7 @@ function afterFdn(spec, pre, maxPly) {
 }
 // 2段目（読み）：相手の手札の候補ごとに、相手の対応と攻撃の候補を求める（採点は、実際の対応から候補を絞って画面側で行う）
 function afterRead(spec, pre, maxPly) {
+  useSet(spec.set);
   vanillaCache.clear();
   return spec.scen.map(h => afterPre(spec.board, spec.life, [spec.hand[0], h ? [h] : []], spec.lands, spec.tapped, spec.hc || [], pre, maxPly));
 }
@@ -1665,4 +2212,5 @@ function gradeAfterRead(rs, si) {
   const maxEv = gradeRead(options);
   return { post, opts: options, maxEv };
 }
-if (typeof module !== 'undefined') module.exports = { CARDS, CARD_IDS, makeSolver, initialState, advance, rootOptions, afterFdn, afterRead, gradeAfterRead, samePre, WIN, P, T, classify, gradeOptions, generate, generateRead, solveFdn, solveRead, LEVELS, READ_LEVELS, _t: { gradeRead, canWin, resolveSpell, castOptions, combatDamage, sba, clone, newCreature, setHandCreatures, makeVanilla, ccCombat, setNoVanilla: v => { disableVanilla = v; }, readOK, fdnOK } };
+if (typeof module !== 'undefined') module.exports = { CARDS, CARD_IDS, TRK_IDS, TRK_CR, TRK_HAND, useSet, makeSolver, initialState, advance, rootOptions, afterFdn, afterRead, gradeAfterRead, samePre, WIN, P, T, classify, gradeOptions, generate, generateRead, solveFdn, solveRead, LEVELS, READ_LEVELS, _t: { gradeRead, canWin, resolveSpell, castOptions, combatDamage, sba, clone, newCreature, setHandCreatures, makeVanilla, ccCombat, setNoVanilla: v => { disableVanilla = v; }, readOK, fdnOK,
+  useSet, endTurn, payCast, terminal, children } };

@@ -7,6 +7,7 @@
 - **基本**：盤面だけの殴り合い
 - **インスタント**：『ファウンデーションズ』収録のインスタント15種が公開手札にある盤面
 - **読み**：相手の手札1枚が候補のどれか（均等確率）で、勝率で評価
+- **🖖 スター・トレック（インスタント／読み）**：『スター・トレック』（TRK）のリミテッド練習用。盤面・手札のクリーチャーは実在カード（P/Tとキーワード能力、アーティファクト・クリンゴン・単独では攻撃できない、だけを使う）、インスタント21種、瞬速・速攻クリーチャー。ランキング・称号の対象外
 - 「むずかしい」の最高連続正解数でランキング（Firebase）
 - 「むずかしい」の連続正解数に応じて山辺カフカの称号バナー（全12種）を獲得。1000問連続の称号には、到達した順のシリアルNo.（001/∞）が付く
 - **良問集**：えりすぐりの問題を順番に解ける（成績・連続記録の対象外）。プレイヤーは答え合わせの画面から「良問に推薦」できる
@@ -19,6 +20,8 @@
 | `config.js` | Firebase の設定値（公開して問題ない値） |
 | `firestore.rules` | Firestore のセキュリティルール（Firebaseコンソールの「ルール」に貼る） |
 | `src/` | 探索エンジン・画面・テストのソース。`python3 src/build.py` で `src/hosted/index.html` を作り、直下の `index.html` にコピーして公開 |
+| `src/bank_trk/` | スター・トレックの読みモードの同梱問題（`node src/bank.js src/bank_trk/t1.jsonl trk:easy:15 trk:hard:10` のように作る） |
+| `src/test/unit_trk.js` | スター・トレックのカード・ルールの単体テスト |
 | `docs/forge-port.md` | Forge への移植の引き継ぎメモ |
 | `assets/` | ロゴ・ファビコン・共有用カード画像（`src/logo/build_logo.py` で生成） |
 | `assets/cards/` | 称号バナー画像（`<id>.webp`。一覧は同フォルダの README） |
@@ -58,3 +61,9 @@
 
 ---
 殴り算™ (BeatMath™) is unofficial Fan Content permitted under the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+
+## スター・トレックのカードデータ
+
+- `src/engine2.js` の `TRK_CARDS`（インスタント）と `TRK_CR_RAW`（クリーチャー163種）。英語のカード情報は Forge のカードスクリプト、日本語名は公式カードギャラリー（mtg-jp.com）から作成
+- 使わないもの：*/* のクリーチャー（3種）、宇宙船（Spacecraft）、コンバットに関係しない呪文（《何食わぬはったり》《ファースト・コンタクト》）。手札のクリーチャーは5マナ以下の瞬速・速攻（9種）
+- モデル化したルール：スタン・カウンター、打ち消し（{3}は払えるなら払う）、追加コストの生け贄、1/1トークン、明滅（終了ステップに戻る）、プレイヤーへのダメージ軽減・プレイヤーの呪禁、X呪文、相手が選ぶ生け贄、二段攻撃・トランプルの付与、両者同時に0で引き分け
