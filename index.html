@@ -22,7 +22,7 @@ window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 // ランキングの保存先：Firebase（Firestore＋Googleログイン）。
 // アプリ本体は claude.ai 版と同じコードで、ここで保存先とログインのAPIを差し替えている。
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const MODES = ['basic', 'fdn', 'read'];
+const MODES = ['basic', 'fdn', 'read', 'trk', 'trkr'];   // ランキングのあるモード（アプリ側 RANK_MODES と合わせる）
 const LIST_TTL = 10 * 60 * 1000;  // 一度読んだランキングを読み直さない時間（端末に保存するので、再読み込みしても読み直さない）
 const LIST_TOP = 20;              // ランキングで読む・出す人数（各モード。アプリ側 src/template4.html の RK_TOP と合わせる）
 let live = null;                  // 今のランキング（自分の書き込みを手元に反映するため）
@@ -204,7 +204,7 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
             const unsub = () => { dead = true; if (live && live.path === path) live = null; };
             // そのモードの上位 LIST_TOP 件を読む。読んだばかりなら何もしない（null を返す）
             const ckey = m => `cd_rk_${path}_${m}`;
-            const KEEP = ['name', 'basic', 'fdn', 'read', 'basicAt', 'fdnAt', 'readAt'];
+            const KEEP = ['name', 'basic', 'fdn', 'read', 'trk', 'trkr', 'basicAt', 'fdnAt', 'readAt', 'trkAt', 'trkrAt'];
             const slim = d => { const o = {}; KEEP.forEach(k => { if (k in d) o[k] = d[k]; }); return o; };
             unsub.refresh = (m) => {
               if (dead || !MODES.includes(m)) return null;
@@ -406,7 +406,7 @@ h1 span{color:var(--gold)}
 .xchips button{flex:none;display:flex;align-items:center;gap:4px;border:1.5px solid #3a4066;background:transparent;color:var(--sub);border-radius:999px;padding:5px 11px;font:inherit;font-size:12px;font-weight:800}
 .xchips button .ic{font-size:15px;line-height:1}
 .xchips button.on{color:#fff;border-color:transparent;background:linear-gradient(135deg,var(--c1),var(--c2))}
-.xbox .xn{font-weight:900;font-size:14px;margin:9px 0 1px}
+.xbox .xn{font-weight:900;font-size:14px;margin:9px 0 8px}
 .xbox .xb{font-size:11.5px;color:var(--sub);margin-bottom:8px}
 .xbox .seg{margin-bottom:0}
 .xbox .seg button.on{background:linear-gradient(135deg,var(--x1),var(--x2));color:#fff;border-color:transparent}
@@ -537,7 +537,8 @@ textarea.rfin{resize:vertical;min-height:90px}
 .rc-tag{position:absolute;right:14px;top:14px;font-size:11px;color:#cdb6ff;font-weight:800}
 .rc-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--sub)}
 .rktabs{display:flex;gap:6px;margin:10px 0 8px}
-.rktabs button{flex:1;padding:8px 0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub);font:inherit;font-weight:700;font-size:12.5px}
+.rktabs button{flex:1;min-width:0;padding:6px 0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--sub);font:inherit;font-weight:700;font-size:11px;letter-spacing:-.03em;line-height:1.25;white-space:nowrap;overflow:hidden}
+.rktabs button small{display:block;font-size:9.5px;font-weight:800;opacity:.8}
 .rktabs button.on{background:var(--spell);color:#1d1030;border-color:var(--spell)}
 .rk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .rk li{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
@@ -3646,8 +3647,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-// MODES：ランキング・称号の対象。スター・トレック（TRK_MODES）は対象外
-const MODES = ['basic', 'fdn', 'read'], TRK_MODES = ['trk', 'trkr'], ALL_MODES = MODES.concat(TRK_MODES), LEVELS = ['easy', 'normal', 'hard'];
+// MODES：称号の対象。RANK_MODES：ランキングの対象（スター・トレック TRK_MODES も含む）
+const MODES = ['basic', 'fdn', 'read'], TRK_MODES = ['trk', 'trkr'], ALL_MODES = MODES.concat(TRK_MODES), RANK_MODES = ALL_MODES, LEVELS = ['easy', 'normal', 'hard'];
 const MODE_JA = { basic: '基本', fdn: 'インスタント', read: '読み', trk: '🖖インスタント', trkr: '🖖読み' }, LEVEL_JA = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 // 初めての人は「基本・かんたん」から。以前から遊んでいる人（成績あり）は、これまでの初期値（インスタント・ふつう）のまま
 const NEWBIE = !store.get('cd_stats3', null) && !store.get('cd_mode', null);
@@ -4890,7 +4891,7 @@ function loadList(m) {
 const clampN = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; };
 function sanitizeRow(id, d) {
   const r = { id, name: typeof d.name === 'string' ? d.name.slice(0, 16) : '' };
-  MODES.forEach(m => { r[m] = clampN(d[m]); r[m + 'At'] = typeof d[m + 'At'] === 'string' ? d[m + 'At'].slice(0, 12) : ''; });
+  RANK_MODES.forEach(m => { r[m] = clampN(d[m]); r[m + 'At'] = typeof d[m + 'At'] === 'string' ? d[m + 'At'].slice(0, 12) : ''; });
   return r;
 }
 let rkInit = null;
@@ -4946,8 +4947,8 @@ async function pushMine() {
   const mine = myRow();
   const body = { name: playerName.slice(0, 16) };
   let changed = !mine || (mine.name || '') !== body.name, gain = 0, clipped = false;
-  MODES.forEach(m => {
-    const remote = mine ? mine[m] : 0, local = bestRec[m].best;
+  RANK_MODES.forEach(m => {
+    const remote = mine ? mine[m] || 0 : 0, local = bestRec[m].best;
     const cap = HOSTED ? (mine ? remote + RK_LIMIT.step : RK_LIMIT.create) : Infinity;
     body[m] = Math.max(remote, Math.min(local, cap));
     if (local > body[m]) clipped = true;
@@ -4955,7 +4956,7 @@ async function pushMine() {
     body[m + 'At'] = body[m] > remote ? bestRec[m].date : (mine ? mine[m + 'At'] : '') || bestRec[m].date || '';
     if (body[m] !== remote) changed = true;
   });
-  if (!changed || !MODES.some(m => body[m] > 0)) return;
+  if (!changed || !RANK_MODES.some(m => body[m] > 0)) return;
   const wait = rkLastWrite + gain * RK_LIMIT.sec * 1000 + 1000 - Date.now();
   if (HOSTED && gain > 0 && wait > 0) { pushLater(wait / 1000); return; }   // 前回の登録から時間が足りなければ待ってから送る
   rk.writing = true;
@@ -4963,7 +4964,7 @@ async function pushMine() {
     await rk.db.collection('ranking').doc(rk.uid).set(body);
     rkDenied = 0; rkLastWrite = Date.now();
     ensureSerial();
-    if (clipped) pushLater(RK_LIMIT.step * MODES.length * RK_LIMIT.sec + 2);   // 残りは時間をおいて続きを登録
+    if (clipped) pushLater(RK_LIMIT.step * RANK_MODES.length * RK_LIMIT.sec + 2);   // 残りは時間をおいて続きを登録
   }
   catch (e) {
     const code = e && e.code;
@@ -5001,9 +5002,9 @@ function rankingHtml() {
     : rk.blocked
     ? (HOSTED ? '<div class="rkst warn">記録をランキングに登録できませんでした。ページを再読み込みしてもう一度お試しください。</div>'
       : '<div class="rkst warn">このアカウントは閲覧のみの権限のため、記録をランキングに登録できません（参加するには、アプリのオーナーからメールで招待してもらう必要があります）。</div>')
-    : (!mine && rk.state === 'ready' && MODES.some(x => bestRec[x].best > 0) ? '<div class="rkst">プレイヤー名を入れて「登録」を押すと、ランキングに載ります。</div>' : '');
+    : (!mine && rk.state === 'ready' && RANK_MODES.some(x => bestRec[x].best > 0) ? '<div class="rkst">プレイヤー名を入れて「登録」を押すと、ランキングに載ります。</div>' : '');
   return `<h2>🏆 ランキング（むずかしい・最高連続正解）</h2>
-    <div class="rktabs">${MODES.map(x => `<button data-rk="${x}" class="${x === m ? 'on' : ''}">${MODE_JA[x]}</button>`).join('')}</div>
+    <div class="rktabs">${RANK_MODES.map(x => { const e = expOf(x); return `<button data-rk="${x}" class="${x === m ? 'on' : ''}"><small>${e ? e.icon + e.code : '手札なし'}</small>${e ? MODE_JA[x].replace(e.icon || '🖖', '') : MODE_JA[x]}</button>`; }).join('')}</div>
     <div id="rkList">${rankListHtml()}</div>
     <div class="rkme">${titleBadge(topBest())}あなた（${MODE_JA[m]}・むずかしい）：自己ベスト <b>${myBest(m)}</b>問　現在の連続 ${stats[m].hard.streak}問</div>
     <div class="pname">プレイヤー名<input id="pname" maxlength="16" placeholder="ランキングに表示する名前" value="${esc(playerName)}"><button id="pnameSave">登録</button></div>
@@ -5055,7 +5056,7 @@ function bindDel() {
 }
 function showRanking(keep) {
   rk.open = true;
-  if (!keep) rk.tab = MODES.includes(mode) ? mode : 'fdn';   // スター・トレックはランキングの対象外
+  if (!keep) rk.tab = RANK_MODES.includes(mode) ? mode : 'fdn';
   document.getElementById('sheet').innerHTML = rankingHtml();
   document.getElementById('modal').classList.add('show');
   bindRanking();
@@ -5205,9 +5206,10 @@ function record(grade) {
             br.best = st.streak; const d = new Date(); br.date = `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
             store.set('cd_best', bestRec);
             setTimeout(() => toast(`🏆 自己ベスト更新！ ${MODE_JA[puzzle.mode]}・むずかしい 連続${br.best}問`), 400);
-            if (MODES.includes(puzzle.mode)) ensureRanking().then(pushMine);   // スター・トレックはランキングの対象外
+            if (RANK_MODES.includes(puzzle.mode)) ensureRanking().then(pushMine);
           }
           // 演出は「実際の連続正解でその数に届いた最初の1回」に出す（過去の記録から先に付いた称号も含む）
+          // 称号はスター・トレックを除く
           if (ok && MODES.includes(puzzle.mode)) { grantCards(st.streak); const got = TITLES.filter(t => st.streak >= t.n && cards[t.id] && !cards[t.id].fx); if (got.length) { const s = st.streak; setTimeout(() => showCardGet(got, s), 900); } }
         }
       }
@@ -5223,26 +5225,17 @@ function renderScore() {
   const extra = level === 'hard' ? `・ベスト <b>${myBest(mode)}</b>` : '';
   document.getElementById('score').innerHTML = `正解 <b>${st.best}</b>/${st.n}（${p}%）<br>連続 <b>${st.streak}</b>${extra}`;
 }
-const MODE_DESC = {
-  basic: '手札なし。盤面のクリーチャーだけで殴り合います。まずはここから',
-  fdn: 'お互いの手札（インスタント・瞬速／速攻クリーチャー）が公開された盤面。トリックも計算に入れます',
-  read: '相手の手札1枚が見えない盤面。候補カードから勝率がいちばん高い攻撃を選びます',
-  trk: 'お互いの手札が公開された盤面。クリーチャー（P/Tとキーワード能力）・インスタント・瞬速／速攻クリーチャーで出題します',
-  trkr: '相手の手札1枚が見えない盤面。候補から勝率がいちばん高い攻撃を選びます',
-};
-const LEVEL_DESC = { easy: 'クリーチャーもキーワード能力も少なめ', normal: 'クリーチャーとキーワード能力が増える', hard: 'いちばん複雑な盤面。連続正解がランキング・称号の対象' };
 // ---------- セット（手札のあるモード） ----------
 // セットごとのモード。課金などで鍵をかけるときは locked: true にして、isUnlocked で解放済みかを判定する（いまはすべて解放）
 // color：そのセットの色（選択中の枠・ボタン）。セットを足すときはこの一覧に1行足す
 const EXPANSIONS = [
-  { id: 'fdn', code: 'FDN', name: 'ファウンデーションズ', icon: '', color: ['#c07a1f', '#d99a2b'], modes: ['fdn', 'read'], blurb: 'いつものモード。ランキング・称号の対象', locked: false },
-  { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', color: ['#3f6fd8', '#7a4fd0'], modes: TRK_MODES, blurb: 'リミテッド練習用。ランキング・称号の対象外', locked: false },
+  { id: 'fdn', code: 'FDN', name: 'ファウンデーションズ', icon: '', color: ['#c07a1f', '#d99a2b'], modes: ['fdn', 'read'], locked: false },
+  { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', color: ['#3f6fd8', '#7a4fd0'], modes: TRK_MODES, locked: false },
 ];
 const expOf = m => EXPANSIONS.find(x => x.modes.includes(m));
 const unlocks = store.get('cd_unlock', {});   // 解放したセット（将来、購入の確認と合わせて使う）
 const isUnlocked = x => !x.locked || !!unlocks[x.id];
 const modeLocked = m => { const x = expOf(m); return !!x && !isUnlocked(x); };
-const levelDesc = (m, l) => !MODES.includes(m) && l === 'hard' ? 'いちばん複雑な盤面（このセットはランキング・称号の対象外）' : !MODES.includes(m) && l === 'easy' ? 'クリーチャーが少なめ' : LEVEL_DESC[l];
 function renderSeg() {
   const x = expOf(mode);   // セットのモードは、難易度の行にセットコードを付ける
   document.getElementById('selBtn').innerHTML = `<span style="min-width:0"><span class="m">${x ? MODE_JA[mode].replace(x.icon || '🖖', '') : MODE_JA[mode]}</span><span class="lv">${x ? x.icon + x.code + '・' : ''}${LEVEL_JA[level]}</span></span><span class="arw">▼</span>`;
@@ -5258,20 +5251,16 @@ function openSelect() {
     const xbox = `<div class="xbox ${on ? 'on' : ''} ${open ? '' : 'locked'}" style="${X.color ? `--x1:${X.color[0]};--x2:${X.color[1]}` : '--x1:#5a6090;--x2:#5a6090'}">
       <div class="xchips">${EXPANSIONS.map(x => `<button data-x="${x.id}" class="${x.id === vx ? 'on' : ''}" style="${xc(x)}">${x.icon ? `<span class="ic">${x.icon}</span>` : ''}${x.code}${isUnlocked(x) ? '' : ' 🔒'}</button>`).join('')}</div>
       <div class="xn">${X.name}${open ? '' : ' <span style="font-size:11px;color:#ffd27a">🔒 未解放</span>'}</div>
-      <div class="xb">${X.blurb}</div>
       <div class="seg mode">${X.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y].replace(X.icon || '🖖', '')}</button>`).join('')}</div>
-      ${on ? `<div class="desc">${MODE_DESC[m]}</div>` : ''}
       ${on && !open ? `<div class="unlock"><span>このセットは解放すると遊べます</span><button data-unlock="${X.id}">解放する</button></div>` : ''}
     </div>`;
     openSheet(`<div class="selsheet"><h2>モードと難易度</h2>
       <div class="lbl">手札なし</div>
       <div class="seg mode"><button data-m="basic" class="${m === 'basic' ? 'on' : ''}">${MODE_JA.basic}</button></div>
-      ${m === 'basic' ? `<div class="desc">${MODE_DESC.basic}</div>` : ''}
       <div class="lbl">セット（手札あり）</div>
       ${xbox}
       <div class="lbl">難易度</div>
       <div class="seg">${LEVELS.map(x => `<button data-lv="${x}" class="${x === l ? 'on' : ''}">${LEVEL_JA[x]}</button>`).join('')}</div>
-      <div class="desc">${levelDesc(m, l)}</div>
       <div class="btnrow" style="display:flex;gap:8px;margin-top:14px"><button class="btn sec" id="selX">閉じる</button><button class="btn" id="selOk" ${lockedSel ? 'disabled' : ''}>${lockedSel ? '🔒 解放が必要です' : 'この設定で出題'}</button></div>
       <button class="howto" id="selHow">遊び方を見る</button></div>`);
     document.querySelectorAll('.selsheet [data-m]').forEach(b => b.onclick = () => { m = b.dataset.m; draw(); });

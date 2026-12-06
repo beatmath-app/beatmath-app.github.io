@@ -18,7 +18,7 @@ window.__claudePromise = new Promise(r => { window.__setClaude = r; });
 // ランキングの保存先：Firebase（Firestore＋Googleログイン）。
 // アプリ本体は claude.ai 版と同じコードで、ここで保存先とログインのAPIを差し替えている。
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-const MODES = ['basic', 'fdn', 'read'];
+const MODES = ['basic', 'fdn', 'read', 'trk', 'trkr'];   // ランキングのあるモード（アプリ側 RANK_MODES と合わせる）
 const LIST_TTL = 10 * 60 * 1000;  // 一度読んだランキングを読み直さない時間（端末に保存するので、再読み込みしても読み直さない）
 const LIST_TOP = 20;              // ランキングで読む・出す人数（各モード。アプリ側 src/template4.html の RK_TOP と合わせる）
 let live = null;                  // 今のランキング（自分の書き込みを手元に反映するため）
@@ -200,7 +200,7 @@ if (!cfg || !cfg.apiKey || String(cfg.apiKey).startsWith('PASTE')) {
             const unsub = () => { dead = true; if (live && live.path === path) live = null; };
             // そのモードの上位 LIST_TOP 件を読む。読んだばかりなら何もしない（null を返す）
             const ckey = m => `cd_rk_${path}_${m}`;
-            const KEEP = ['name', 'basic', 'fdn', 'read', 'basicAt', 'fdnAt', 'readAt'];
+            const KEEP = ['name', 'basic', 'fdn', 'read', 'trk', 'trkr', 'basicAt', 'fdnAt', 'readAt', 'trkAt', 'trkrAt'];
             const slim = d => { const o = {}; KEEP.forEach(k => { if (k in d) o[k] = d[k]; }); return o; };
             unsub.refresh = (m) => {
               if (dead || !MODES.includes(m)) return null;

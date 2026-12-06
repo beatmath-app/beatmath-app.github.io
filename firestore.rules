@@ -18,22 +18,30 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid
         && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
+    // スター・トレック（trk・trkr）の記録は、あとから足した項目なので無くてもよい（無ければ0として扱う）
+    function n0(d, k) { return d.get(k, 0); }
+    function validOpt(d, k) { return !(k in d) || validCount(d, k); }
+    function validOptDate(d, k) { return !(k in d) || validDate(d, k); }
     function validRow(d) {
-      return d.keys().hasOnly(['name', 'basic', 'fdn', 'read', 'basicAt', 'fdnAt', 'readAt', 'ts'])
+      return d.keys().hasOnly(['name', 'basic', 'fdn', 'read', 'trk', 'trkr', 'basicAt', 'fdnAt', 'readAt', 'trkAt', 'trkrAt', 'ts'])
         && d.keys().hasAll(['name', 'basic', 'fdn', 'read', 'basicAt', 'fdnAt', 'readAt', 'ts'])
         && d.name is string && d.name.size() <= 16
         && validCount(d, 'basic') && validCount(d, 'fdn') && validCount(d, 'read')
+        && validOpt(d, 'trk') && validOpt(d, 'trkr')
         && validDate(d, 'basicAt') && validDate(d, 'fdnAt') && validDate(d, 'readAt')
+        && validOptDate(d, 'trkAt') && validOptDate(d, 'trkrAt')
         && d.ts == request.time;   // 書き込み時刻はサーバーが付ける（serverTimestamp）
     }
     function createOk(n) {
-      return n.basic <= createCap() && n.fdn <= createCap() && n.read <= createCap();
+      return n.basic <= createCap() && n.fdn <= createCap() && n.read <= createCap()
+        && n0(n, 'trk') <= createCap() && n0(n, 'trkr') <= createCap();
     }
     // 記録は下げられない／1回に伸ばせるのは stepCap まで／伸ばした分だけ時間がたっていること
+    function upOk(n, o, k) { return n0(n, k) >= n0(o, k) && n0(n, k) - n0(o, k) <= stepCap(); }
     function stepOk(n, o) {
-      let gain = (n.basic - o.basic) + (n.fdn - o.fdn) + (n.read - o.read);
-      return n.basic >= o.basic && n.fdn >= o.fdn && n.read >= o.read
-        && n.basic - o.basic <= stepCap() && n.fdn - o.fdn <= stepCap() && n.read - o.read <= stepCap()
+      let gain = (n.basic - o.basic) + (n.fdn - o.fdn) + (n.read - o.read)
+        + (n0(n, 'trk') - n0(o, 'trk')) + (n0(n, 'trkr') - n0(o, 'trkr'));
+      return upOk(n, o, 'basic') && upOk(n, o, 'fdn') && upOk(n, o, 'read') && upOk(n, o, 'trk') && upOk(n, o, 'trkr')
         && (gain == 0 || !('ts' in o) || request.time >= o.ts + duration.value(gain * secPerWin(), 's'));
     }
 
