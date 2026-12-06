@@ -2013,42 +2013,43 @@ const MODE_DESC = {
   trkr: '相手の手札1枚が見えない盤面。候補から勝率がいちばん高い攻撃を選びます',
 };
 const LEVEL_DESC = { easy: 'クリーチャーもキーワード能力も少なめ', normal: 'クリーチャーとキーワード能力が増える', hard: 'いちばん複雑な盤面。連続正解がランキング・称号の対象' };
-// ---------- 拡張セット ----------
+// ---------- セット（手札のあるモード） ----------
 // セットごとのモード。課金などで鍵をかけるときは locked: true にして、isUnlocked で解放済みかを判定する（いまはすべて解放）
+// color：そのセットの色（選択中の枠・ボタン）。セットを足すときはこの一覧に1行足す
 const EXPANSIONS = [
-  // color：そのセットの色（選択中の枠・ボタン）。セットを足すときはセットごとに決める
+  { id: 'fdn', code: 'FDN', name: 'ファウンデーションズ', icon: '', color: ['#c07a1f', '#d99a2b'], modes: ['fdn', 'read'], blurb: 'いつものモード。ランキング・称号の対象', locked: false },
   { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', color: ['#3f6fd8', '#7a4fd0'], modes: TRK_MODES, blurb: 'リミテッド練習用。ランキング・称号の対象外', locked: false },
 ];
 const expOf = m => EXPANSIONS.find(x => x.modes.includes(m));
 const unlocks = store.get('cd_unlock', {});   // 解放したセット（将来、購入の確認と合わせて使う）
 const isUnlocked = x => !x.locked || !!unlocks[x.id];
 const modeLocked = m => { const x = expOf(m); return !!x && !isUnlocked(x); };
-const levelDesc = (m, l) => expOf(m) && l === 'hard' ? 'いちばん複雑な盤面（拡張セットはランキング・称号の対象外）' : expOf(m) && l === 'easy' ? 'クリーチャーが少なめ' : LEVEL_DESC[l];
+const levelDesc = (m, l) => !MODES.includes(m) && l === 'hard' ? 'いちばん複雑な盤面（このセットはランキング・称号の対象外）' : !MODES.includes(m) && l === 'easy' ? 'クリーチャーが少なめ' : LEVEL_DESC[l];
 function renderSeg() {
-  const trk = isTrk(mode);   // スター・トレックは、モード名を短くして難易度の行に印を付ける
-  document.getElementById('selBtn').innerHTML = `<span style="min-width:0"><span class="m">${trk ? MODE_JA[mode].replace('🖖', '') : MODE_JA[mode]}</span><span class="lv">${trk ? '🖖ST・' : ''}${LEVEL_JA[level]}</span></span><span class="arw">▼</span>`;
+  const x = expOf(mode);   // セットのモードは、難易度の行にセットコードを付ける
+  document.getElementById('selBtn').innerHTML = `<span style="min-width:0"><span class="m">${x ? MODE_JA[mode].replace(x.icon || '🖖', '') : MODE_JA[mode]}</span><span class="lv">${x ? x.icon + x.code + '・' : ''}${LEVEL_JA[level]}</span></span><span class="arw">▼</span>`;
   document.getElementById('selBtn').onclick = openSelect;
 }
 function openSelect() {
   let m = mode, l = level;
-  let vx = (expOf(mode) || EXPANSIONS[0]).id;   // 拡張セットの枠で表示しているセット
+  let vx = (expOf(mode) || EXPANSIONS[0]).id;   // セットの枠で表示しているセット
   const draw = () => {
     const lockedSel = modeLocked(m);
     const X = EXPANSIONS.find(x => x.id === vx), open = isUnlocked(X), on = X.modes.includes(m);
     const xc = x => x.color ? `--c1:${x.color[0]};--c2:${x.color[1]}` : '--c1:#5a6090;--c2:#5a6090';
     const xbox = `<div class="xbox ${on ? 'on' : ''} ${open ? '' : 'locked'}" style="${X.color ? `--x1:${X.color[0]};--x2:${X.color[1]}` : '--x1:#5a6090;--x2:#5a6090'}">
-      <div class="xchips">${EXPANSIONS.map(x => `<button data-x="${x.id}" class="${x.id === vx ? 'on' : ''}" style="${xc(x)}"><span class="ic">${x.icon}</span>${x.code}${isUnlocked(x) ? '' : ' 🔒'}</button>`).join('')}</div>
+      <div class="xchips">${EXPANSIONS.map(x => `<button data-x="${x.id}" class="${x.id === vx ? 'on' : ''}" style="${xc(x)}">${x.icon ? `<span class="ic">${x.icon}</span>` : ''}${x.code}${isUnlocked(x) ? '' : ' 🔒'}</button>`).join('')}</div>
       <div class="xn">${X.name}${open ? '' : ' <span style="font-size:11px;color:#ffd27a">🔒 未解放</span>'}</div>
       <div class="xb">${X.blurb}</div>
-      <div class="seg mode">${X.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y].replace(X.icon, '')}</button>`).join('')}</div>
+      <div class="seg mode">${X.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y].replace(X.icon || '🖖', '')}</button>`).join('')}</div>
       ${on ? `<div class="desc">${MODE_DESC[m]}</div>` : ''}
       ${on && !open ? `<div class="unlock"><span>このセットは解放すると遊べます</span><button data-unlock="${X.id}">解放する</button></div>` : ''}
     </div>`;
     openSheet(`<div class="selsheet"><h2>モードと難易度</h2>
-      <div class="lbl">モード</div>
-      <div class="seg mode">${MODES.map(x => `<button data-m="${x}" class="${x === m ? 'on' : ''}">${MODE_JA[x]}</button>`).join('')}</div>
-      ${MODES.includes(m) ? `<div class="desc">${MODE_DESC[m]}</div>` : ''}
-      <div class="lbl">拡張セット</div>
+      <div class="lbl">手札なし</div>
+      <div class="seg mode"><button data-m="basic" class="${m === 'basic' ? 'on' : ''}">${MODE_JA.basic}</button></div>
+      ${m === 'basic' ? `<div class="desc">${MODE_DESC.basic}</div>` : ''}
+      <div class="lbl">セット（手札あり）</div>
       ${xbox}
       <div class="lbl">難易度</div>
       <div class="seg">${LEVELS.map(x => `<button data-lv="${x}" class="${x === l ? 'on' : ''}">${LEVEL_JA[x]}</button>`).join('')}</div>
