@@ -396,7 +396,15 @@ function makeSolver(board, maxPly, deadline = 0) {
 
   function rootOptions(st) {
     path.clear(); path.set(skey(st), 0);   // 最初の局面に戻るのもくり返し（最初の「攻撃しない」も同じ判断として数える）
-    try { return attackSubsets(st).map(a => ({ attackers: a, value: attackValue(st, 0, a) })); }
+    // capped：その手の値が読みの深さの限界に当たったか（「決着つかず」が読み切れずに打ち切っただけかもしれない）
+    try {
+      return attackSubsets(st).map(a => {
+        const sc = capHit; capHit = false;
+        const value = attackValue(st, 0, a), capped = capHit;
+        capHit = sc || capped;
+        return { attackers: a, value, capped };
+      });
+    }
     finally { path.clear(); }
   }
 
@@ -522,6 +530,7 @@ function tryPuzzle(levelName, lazy = false) {
   if (!basicOK(pre, board, r)) return null;
   const { solver, opts, maxPly } = solveDeep(board, st, L.maxPly, 8000, { solver: s20, opts: pre });
   if (!basicOK(opts, board, r)) return null;
+  if (unsure(opts)) return null;   // 読み切れずに「決着つかず」になった手がある（本当は勝ち・負けかもしれない）問題は出さない
   const bc = gradeOptions(opts);
   const lineFn = attackers => solver.line(st, 0, attackers, maxPly, 1000);
   const p = { level: levelName, board, st, best: bc, maxPly,
@@ -529,6 +538,8 @@ function tryPuzzle(levelName, lazy = false) {
   if (lazy) p.lineFn = lineFn;   // 読み筋を後から作る関数（ワーカー内だけで使う）
   return p;
 }
+// 読みの深さの限界で打ち切った「決着つかず」（勝ち・負けは限界に当たっても確か。決着つかずだけ、もっと読むと変わりうる）
+const unsure = opts => opts.some(o => o.capped && classify(o.value).cls === 'open');
 function basicOK(opts, board, r) {
   const bc = gradeOptions(opts);
   // --- filters ---

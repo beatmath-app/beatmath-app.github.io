@@ -10,7 +10,7 @@ for f in sorted(glob.glob('bank/*.jsonl')):
         p=json.loads(line)
         for k in ('tries','ms','trickPly'): p.pop(k,None)
         for o in p['opts']:
-            for c in o['cells']: c.pop('value',None)
+            for c in o['cells']: c.pop('value',None); c.pop('capped',None)
         bank[p['level']].append(p)
 bj=json.dumps(bank,ensure_ascii=False,separators=(',',':'))
 assert '</script' not in bj
