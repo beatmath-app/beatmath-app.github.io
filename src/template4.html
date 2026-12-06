@@ -2033,7 +2033,7 @@ function renderSeg() {
 }
 function openSelect() {
   let m = mode, l = level;
-  let vx = (expOf(mode) || EXPANSIONS[0]).id;   // セットの枠で表示しているセット
+  let vx = (expOf(mode) || EXPANSIONS[0]).id;   // セットの枠で表示しているセット（基本を選ぶと、モードの選択だけ外れる）
   const draw = () => {
     const lockedSel = modeLocked(m);
     const X = EXPANSIONS.find(x => x.id === vx), open = isUnlocked(X), on = X.modes.includes(m);
@@ -2055,7 +2055,13 @@ function openSelect() {
       <button class="howto" id="selHow">遊び方を見る</button></div>`);
     document.querySelectorAll('.selsheet [data-m]').forEach(b => b.onclick = () => { m = b.dataset.m; draw(); });
     document.querySelectorAll('.selsheet [data-lv]').forEach(b => b.onclick = () => { l = b.dataset.lv; draw(); });
-    document.querySelectorAll('.selsheet [data-x]').forEach(b => b.onclick = () => { vx = b.dataset.x; draw(); });
+    // セットのチップを押したら、そのセットのモードも選ぶ（インスタント↔インスタント、読み↔読み。基本からならインスタント）
+    document.querySelectorAll('.selsheet [data-x]').forEach(b => b.onclick = () => {
+      vx = b.dataset.x;
+      const X = EXPANSIONS.find(x => x.id === vx), cur = expOf(m);
+      if (!X.modes.includes(m)) m = X.modes[cur ? Math.max(0, cur.modes.indexOf(m)) : 0] || X.modes[0];
+      draw();
+    });
     document.querySelectorAll('.selsheet [data-unlock]').forEach(b => b.onclick = () => toast('解放の方法は準備中です'));   // 購入の手続きはここにつなぐ
     document.getElementById('selX').onclick = closeSheet;
     document.getElementById('selHow').onclick = () => showTutorial(0);
