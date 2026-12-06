@@ -1353,7 +1353,9 @@ function groupOpts(opts) {
     else {
       const all = x.pre.concat(x.mid), inPre = (y, e) => y.pre.some(f => castName(f) === castName(e));
       const free = all.filter(e => !g.xs.every(y => inPre(y, e) === inPre(x, e)));
-      g.label = all.map(castName).join('＋') + ' ＋ ' + atkLabel(x.atk) + `（${free.map(e => cname(e.c)).join('・')}は攻撃の前でも後でもよい）`;
+      g.label = all.map(castName).join('＋') + ' ＋ ' + atkLabel(x.atk);
+      // 唱えるタイミングは一覧に書かず、展開を開いたときにだけ説明する
+      g.note = `${free.map(e => cname(e.c)).join('・')}は、攻撃の前に唱えても、攻撃の後（戦闘中）に唱えても同じ結果です`;
     }
     g.merged = g.opts.length > 1 && g.xs.length > 1 && !!x;
   }
@@ -1371,6 +1373,7 @@ function resultHtml() {
   const sorted = P.opts.slice().sort((a, b) => b.value - a.value);
   const isNaive = o => isFdn(P.mode) && !o.pre && !o.cast && P.naiveBest.some(a => sameSet(a, o.attackers));
   const vo = P.opts[viewIdx];
+  const vg = groupOpts(sorted).find(g => g.opts.includes(vo));   // 展開中の手のまとまり（タイミングの説明用）
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
       <div class="small">あなた：${optLabel(you)} → <b>${outLabel(you.c)}${worseTag(you, bests[0])}</b><br>
@@ -1387,7 +1390,7 @@ function resultHtml() {
     ${lineSection(optLabel(vo), `<div class="tabs">
       <button data-v="${yi}" class="${viewIdx === yi ? 'on' : ''}">あなたの攻撃</button>
       <button data-v="${bi}" class="${viewIdx === bi ? 'on' : ''}">AIの最善手</button>
-    </div><div class="line">${lineHtml(vo.line, vo.c)}</div>`)}
+    </div>${vg && vg.note ? `<div class="hint">⏱ ${vg.note}</div>` : ''}<div class="line">${lineHtml(vo.line, vo.c)}</div>`)}
     ${ryoNoteHtml()}
     ${recoHtml() ? `<div class="shrow">${shareHtml()}${recoHtml()}</div>` : shareHtml()}
     ${nextButtons()}
