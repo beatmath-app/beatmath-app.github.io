@@ -167,6 +167,11 @@ const best = os => Math.max(...os.map(o => o.value));
   const p = E.solveFdn(require('./q_lethal.json'), 0, false);
   ok(p.opts.filter(o => o.grade === 'best' || o.grade === 'slow').length === 2 && E._t.fdnOK(p), '報告の問題：正解は2つだけ（殴らない手は ×）'); }
 
+// --- 麻痺でタップされたまま攻撃できない手番は、にらみ合い（決着つかず）に数えない ---
+{ const p = E.solveFdn(require('./q_stun.json'), 0, false);
+  const g = a => p.opts.find(o => !o.cast && !o.pre && o.attackers.join() === a);
+  ok(g('0,1').grade === 'best' && g('0,1').c.n === 3 && g('0').c.cls === 'win' && g('1').c.cls === 'win', '報告の問題：A・Bで攻撃が正解（3ターン目に勝ち）。Aだけでも、麻痺したBが戻れば勝てる'); }
+
 // --- 生成 ---
 for (const lv of ['easy', 'hard']) {
   const p = E.generate(lv, 60000, false, 'trk');
