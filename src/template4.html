@@ -31,8 +31,21 @@
 .card .cn{font-size:8.5px;line-height:1.2;color:#c9d2ee;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all;margin:1px 0 2px}
 .card.tokc{border-style:dotted}
 .chip.k4{background:#2b4a55;color:#cdf3ff}
-.seg.trk button.on{background:linear-gradient(135deg,#3f6fd8,#7a4fd0)}
-.selsheet .sublbl{font-size:11px;color:var(--sub);font-weight:800;margin:10px 0 4px}
+/* 拡張セット（セットごとのモード。将来セットごとに鍵をかけられる形） */
+.xset{border:1.5px solid #343a5c;border-radius:14px;padding:10px 12px 8px;margin-top:8px;background:linear-gradient(135deg,rgba(63,111,216,.10),rgba(122,79,208,.10))}
+.xset.on{border-color:#8f7bff;box-shadow:0 0 0 1px rgba(143,123,255,.25) inset}
+.xset .xh{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.xset .xi{font-size:22px;line-height:1}
+.xset .xn{font-weight:900;font-size:15px}
+.xset .xc{font-size:10px;color:var(--sub);font-weight:800;border:1px solid #4a4f73;border-radius:6px;padding:1px 5px;letter-spacing:.04em}
+.xset .xs{margin-left:auto;font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px;background:#3a2f1c;color:#ffd27a;white-space:nowrap}
+.xset .xb{font-size:11.5px;color:var(--sub);margin:2px 0 8px;line-height:1.5}
+.xset .seg{margin-bottom:0}
+.xset .seg button.on{background:linear-gradient(135deg,#3f6fd8,#7a4fd0);color:#fff}
+.xset.locked .seg button{opacity:.6}
+.xset .desc{margin-top:6px}
+.xset .unlock{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,210,122,.08);border:1px dashed #6b5a35;font-size:12px;color:#ffe3a6}
+.xset .unlock button{margin-left:auto;border:none;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:900;background:#ffd27a;color:#2a2110}
 .pmodes{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .pmodes button{border:1.5px solid #5a4a8a;background:transparent;color:#e6d6ff;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:800}
 .pmodes button.on{background:#5a3fa0;border-color:#b98cff}
@@ -613,6 +626,7 @@ function requestLines(p) {
 }
 function loading(msg) { app.innerHTML = `<div class="loading">${msg}</div>`; }
 async function newPuzzle() {
+  if (modeLocked(mode)) { mode = 'fdn'; store.set('cd_mode', mode); renderSeg(); }   // 鍵のかかったセットのモードは出題しない
   ryoIdx = -1;
   if (level === 'hard' && !reviewing && pending[mode]) {
     const id = pending[mode];
@@ -1994,11 +2008,20 @@ const MODE_DESC = {
   basic: '手札なし。盤面のクリーチャーだけで殴り合います。まずはここから',
   fdn: 'お互いの手札（インスタント・瞬速／速攻クリーチャー）が公開された盤面。トリックも計算に入れます',
   read: '相手の手札1枚が見えない盤面。候補カードから勝率がいちばん高い攻撃を選びます',
-  trk: '『スター・トレック』のリミテッド練習。クリーチャー（P/Tとキーワード能力）・インスタント・瞬速／速攻クリーチャーだけの、手札公開の盤面です（ランキング・称号の対象外）',
-  trkr: '『スター・トレック』のカードで、相手の手札1枚が見えない盤面。候補から勝率がいちばん高い攻撃を選びます（ランキング・称号の対象外）',
+  trk: 'お互いの手札が公開された盤面。クリーチャー（P/Tとキーワード能力）・インスタント・瞬速／速攻クリーチャーで出題します',
+  trkr: '相手の手札1枚が見えない盤面。候補から勝率がいちばん高い攻撃を選びます',
 };
 const LEVEL_DESC = { easy: 'クリーチャーもキーワード能力も少なめ', normal: 'クリーチャーとキーワード能力が増える', hard: 'いちばん複雑な盤面。連続正解がランキング・称号の対象' };
-const levelDesc = (m, l) => isTrk(m) && l === 'hard' ? 'いちばん複雑な盤面（スター・トレックはランキング・称号の対象外）' : isTrk(m) && l === 'easy' ? 'クリーチャーが少なめ' : LEVEL_DESC[l];
+// ---------- 拡張セット ----------
+// セットごとのモード。課金などで鍵をかけるときは locked: true にして、isUnlocked で解放済みかを判定する（いまはすべて解放）
+const EXPANSIONS = [
+  { id: 'trk', code: 'TRK', name: 'スター・トレック', icon: '🖖', modes: TRK_MODES, blurb: 'リミテッド練習用。ランキング・称号の対象外', locked: false },
+];
+const expOf = m => EXPANSIONS.find(x => x.modes.includes(m));
+const unlocks = store.get('cd_unlock', {});   // 解放したセット（将来、購入の確認と合わせて使う）
+const isUnlocked = x => !x.locked || !!unlocks[x.id];
+const modeLocked = m => { const x = expOf(m); return !!x && !isUnlocked(x); };
+const levelDesc = (m, l) => expOf(m) && l === 'hard' ? 'いちばん複雑な盤面（拡張セットはランキング・称号の対象外）' : expOf(m) && l === 'easy' ? 'クリーチャーが少なめ' : LEVEL_DESC[l];
 function renderSeg() {
   const trk = isTrk(mode);   // スター・トレックは、モード名を短くして難易度の行に印を付ける
   document.getElementById('selBtn').innerHTML = `<span style="min-width:0"><span class="m">${trk ? MODE_JA[mode].replace('🖖', '') : MODE_JA[mode]}</span><span class="lv">${trk ? '🖖ST・' : ''}${LEVEL_JA[level]}</span></span><span class="arw">▼</span>`;
@@ -2007,22 +2030,35 @@ function renderSeg() {
 function openSelect() {
   let m = mode, l = level;
   const draw = () => {
+    const lockedSel = modeLocked(m);
+    const xsets = EXPANSIONS.map(x => {
+      const open = isUnlocked(x), on = x.modes.includes(m);
+      return `<div class="xset ${on ? 'on' : ''} ${open ? '' : 'locked'}">
+        <div class="xh"><span class="xi">${x.icon}</span><span class="xn">${x.name}</span><span class="xc">${x.code}</span>${open ? '' : '<span class="xs">🔒 未解放</span>'}</div>
+        <div class="xb">${x.blurb}</div>
+        <div class="seg mode">${x.modes.map(y => `<button data-m="${y}" class="${y === m ? 'on' : ''}">${open ? '' : '🔒 '}${MODE_JA[y].replace(x.icon, '')}</button>`).join('')}</div>
+        ${on ? `<div class="desc">${MODE_DESC[m]}</div>` : ''}
+        ${on && !open ? `<div class="unlock"><span>このセットは解放すると遊べます</span><button data-unlock="${x.id}">解放する</button></div>` : ''}
+      </div>`;
+    }).join('');
     openSheet(`<div class="selsheet"><h2>モードと難易度</h2>
       <div class="lbl">モード</div>
       <div class="seg mode">${MODES.map(x => `<button data-m="${x}" class="${x === m ? 'on' : ''}">${MODE_JA[x]}</button>`).join('')}</div>
-      <div class="sublbl">🖖 スター・トレック</div>
-      <div class="seg mode trk">${TRK_MODES.map(x => `<button data-m="${x}" class="${x === m ? 'on' : ''}">${MODE_JA[x].replace('🖖', '')}</button>`).join('')}</div>
-      <div class="desc">${MODE_DESC[m]}</div>
+      ${MODES.includes(m) ? `<div class="desc">${MODE_DESC[m]}</div>` : ''}
+      <div class="lbl">拡張セット</div>
+      ${xsets}
       <div class="lbl">難易度</div>
       <div class="seg">${LEVELS.map(x => `<button data-lv="${x}" class="${x === l ? 'on' : ''}">${LEVEL_JA[x]}</button>`).join('')}</div>
       <div class="desc">${levelDesc(m, l)}</div>
-      <div class="btnrow" style="display:flex;gap:8px;margin-top:14px"><button class="btn sec" id="selX">閉じる</button><button class="btn" id="selOk">この設定で出題</button></div>
+      <div class="btnrow" style="display:flex;gap:8px;margin-top:14px"><button class="btn sec" id="selX">閉じる</button><button class="btn" id="selOk" ${lockedSel ? 'disabled' : ''}>${lockedSel ? '🔒 解放が必要です' : 'この設定で出題'}</button></div>
       <button class="howto" id="selHow">遊び方を見る</button></div>`);
     document.querySelectorAll('.selsheet [data-m]').forEach(b => b.onclick = () => { m = b.dataset.m; draw(); });
     document.querySelectorAll('.selsheet [data-lv]').forEach(b => b.onclick = () => { l = b.dataset.lv; draw(); });
+    document.querySelectorAll('.selsheet [data-unlock]').forEach(b => b.onclick = () => toast('解放の方法は準備中です'));   // 購入の手続きはここにつなぐ
     document.getElementById('selX').onclick = closeSheet;
     document.getElementById('selHow').onclick = () => showTutorial(0);
     document.getElementById('selOk').onclick = () => {
+      if (modeLocked(m)) return;
       closeSheet();
       if (m === mode && l === level && !reviewing) return;
       reviewing = false; mode = m; level = l; store.set('cd_mode', mode); store.set('cd_level', level); renderSeg(); renderScore(); newPuzzle();
