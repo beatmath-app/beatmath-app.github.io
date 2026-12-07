@@ -28,9 +28,9 @@ const V = (board, life, tapped = 0, ply = 6) => { const s = U.makeVanilla(board,
 // --- インスタント用エンジン ---
 const R = (board, life, hand, lands, hc, tapped = 0) => E.rootOptions(board, life, hand, lands, tapped, 8, 4, hc).opts;
 { const o = R({ me: [{ p: 1, t: 1 }], op: [{ p: 3, t: 3 }] }, [20, 1], [['C0'], []], [2, 0], [{ side: 0, p: 2, t: 2, haste: true, flash: false, cost: 2 }]);
-  const w = o.find(x => x.cast === 'C0' && x.attackers.includes(1) && x.attackers.includes(0));
+  const w = o.find(x => x.pre && x.pre.card === 'C0');   // 戦闘前に唱える呪文（先打ち）として選ぶ。値は、その後の最善の攻撃（2体で攻撃）
   const top = Math.max(...o.map(x => x.value));
-  ok(w && w.value === top && o.filter(x => x.value === top).length === 1, '速攻クリーチャーを戦闘前に唱えて2体で攻撃→このターンに勝ち（唯一の最善）'); }
+  ok(w && w.value === top && o.filter(x => x.value === top).length === 1 && w.value >= 999, '速攻クリーチャーを戦闘前に唱えて2体で攻撃→このターンに勝ち（唯一の最善）'); }
 { const o = R({ me: [{ p: 3, t: 3 }], op: [] }, [20, 3], [[], ['C0']], [0, 3], [{ side: 1, p: 1, t: 4, flash: true, haste: false, cost: 3 }]);
   const a = o.find(x => x.attackers.length === 1); ok(a && a.value < 900 && a.line.some(e => e.t === 'enter' && e.side === 1), '相手の瞬速クリーチャーが攻撃後に出てブロック'); }
 { const st = E.initialState({ me: [{ p: 2, t: 2 }], op: [{ p: 3, t: 3, hx: true }] }, [20, 20], [['ABRADE'], []], [2, 0], 0); st.phase = 'w4'; st.win = { prio: 0, passes: 0, stack: [] };

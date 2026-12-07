@@ -953,7 +953,7 @@ const kwDesc = l => l.startsWith('護法') ? KW_DESC['護法'].replace('{N}', l.
 const kwToast = l => toast(`${l}：${kwDesc(l)}`, 3200);
 function creText(id) {
   const d = hcd(id);
-  const base = d.haste ? '速攻：戦場に出たターンから攻撃できる。自分のメインフェイズに唱える（戦闘前に出すかは「戦闘前に唱える」ボタンで選ぶ）'
+  const base = d.haste ? '速攻：戦場に出たターンから攻撃できる。自分のメインフェイズに唱える（戦闘前に出すなら、攻撃の前に唱える呪文として選ぶ。相手は打ち消しなどで対応できる）'
     : '瞬速：インスタントと同じタイミングで唱えられる（相手の攻撃中に出してブロック、など）。出たターンは攻撃できない';
   const k = kwList(d).filter(x => x !== '速攻');
   return base + (k.length ? '<br>' + k.map(l => `${l}：${KW_DESC[l.startsWith('護法') ? '護法' : l]}`).join('<br>') : '');
@@ -1051,15 +1051,15 @@ function prePanelHtml() {
   const kicks = new Set(done.map(o => o.pre.kick));
   const trk = isTrk(P.mode), vars = trk ? [...new Map(done.map(o => [varKey(o.pre), o.pre])).values()] : [];
   if (trk && vars.length && !vars.some(v => varKey(v) === preVar)) preVar = varKey(vars[0]);
-  const C = preSel ? CARDS[preSel.card] : null, ms = preSel ? preModes(preSel.card) : [];
+  const C = preSel ? (isCre(preSel.card) ? { desc: creText(preSel.card) } : CARDS[preSel.card]) : null, ms = preSel ? preModes(preSel.card) : [];
   let now = '';
   if (preSel) now = `<div class="pnow"><span style="color:var(--spell)">${cname(preSel.card)}${preSel.m !== undefined && C.modes ? `（${C.modes[preSel.m].ja}）` : ''}</span>${needMode() ? '<span style="color:var(--sub);font-weight:700">・モードを選ぶ</span>' : ` → ${preSel.tg.length || !done.length ? tgsLabel(preSel.tg) : '対象なし'}${more ? `<span style="color:var(--sub);font-weight:700">${preSel.tg.length ? '・' : ''}対象をタップ</span>` : ''}`}</div><div class="hint">${C.desc}</div>`
     + (ms.length > 1 ? `<div class="pmodes">${ms.map(m => `<button data-pm="${m}" class="${preSel.m === m ? 'on' : ''}">${C.modes[m].ja}</button>`).join('')}</div>` : '')
     + (!trk && kicks.size > 1 ? `<label class="kick"><input type="checkbox" id="preKick" ${preKick ? 'checked' : ''}>キッカーを払う</label>` : '')
     + (vars.length > 1 ? `<div class="pmodes">${vars.map(v => `<button data-pv="${varKey(v)}" class="${varKey(v) === preVar ? 'on' : ''}">${varLabel(v)}</button>`).join('')}</div>` : '');
   return `<div class="q">攻撃の前に呪文を唱える？</div>
-    <div class="panel">手札の呪文を選び、対象のクリーチャーをタップします。唱えると、相手が対応するかを見てから攻撃を選べます。
-    <div class="pspells">${cards.map(c => `<button data-pre="${c}" class="${preSel && preSel.card === c ? 'on' : ''}">${cname(c)}</button>`).join('')}</div>${now}</div>
+    <div class="panel">手札の呪文（速攻クリーチャーも）を選び、対象があればタップします。唱えると、相手が対応するかを見てから攻撃を選べます。
+    <div class="pspells">${cards.map(c => `<button data-pre="${c}" class="${preSel && preSel.card === c ? 'on' : ''}">${isCre(c) ? '⚡' + cshort(c) : cname(c)}</button>`).join('')}</div>${now}</div>
     <div class="actions"><button class="btn sec" id="preSkip">唱えずに攻撃へ</button><button class="btn" id="preGo" ${done.length ? '' : 'disabled'}>${done.length ? (preSel.tg.length ? `${tgsLabel(preSel.tg)} に唱える` : '唱える') : '唱える'}</button></div>`;
 }
 async function preGo() {
@@ -1077,7 +1077,7 @@ async function preGo() {
 function atkLabel(arr) { return arr.length ? arr.map(i => NM[0][i]).join('・') + ' で攻撃' : '攻撃しない'; }
 const tgsLabel = tg => tg.map(t => t[0] === 'P' ? sideName(t[1]) : t[0] === 'S' ? '呪文' : NM[t[0]][t[1]]).join('・');
 const preName = pr => spellName({ c: pr.card, m: pr.m, x: pr.x, kick: pr.kick && pr.sac === undefined }) + (pr.sac !== undefined ? `（キッカー：${NM[0][pr.sac]}を生け贄）` : '');
-const preLabel = pr => `${preName(pr)}${pr.tg.length ? ' → ' + tgsLabel(pr.tg) + ' を' : 'を'}先打ち`;
+const preLabel = pr => isCre(pr.card) ? `${preName(pr)}を戦闘前に唱える` : `${preName(pr)}${pr.tg.length ? ' → ' + tgsLabel(pr.tg) + ' を' : 'を'}先打ち`;
 function optLabel(o) { return o.pre ? preLabel(o.pre) : (o.cast ? `${NM[0][slotOf(o.cast)]}を唱えて ` : '') + atkLabel(o.attackers); }
 function optShort(o) { return o.pre ? `${cshort(o.pre.card)}${o.pre.m !== undefined && CARDS[o.pre.card].modes ? '（' + CARDS[o.pre.card].modes[o.pre.m].ja + '）' : ''}${o.pre.x ? 'X' + o.pre.x : ''}${o.pre.tg.length ? '→' + tgsLabel(o.pre.tg) : ''}先打ち` : (o.cast ? `${NM[0][slotOf(o.cast)]}唱え＋` : '') + (o.attackers.length ? o.attackers.map(i => NM[0][i]).join('・') : '攻撃なし'); }
 const optMatch = (o, cast, mine) => !o.pre && (o.cast || null) === (cast || null) && sameSet(o.attackers, mine);
@@ -1275,7 +1275,7 @@ function render() {
   </div>
   <div class="zone me">
     <div class="row" id="merow">${rowCards(0)}</div>
-    ${!answered && stage === null && hasteInHand() ? `<button class="castbtn ${castSel ? 'on' : ''}" id="castBtn">⚡ ${castSel ? '戦闘前に唱える（選択中）' : '速攻クリーチャーを戦闘前に唱える'}</button>` : (answered && castSel ? `<div class="hint" style="text-align:center">⚡ ${NM[0][slotOf(castSel)]} を戦闘前に唱えた</div>` : '')}
+    ${!answered && stage === null && hasteInHand() && puzzle.opts.some(o => o.cast) ? `<button class="castbtn ${castSel ? 'on' : ''}" id="castBtn">⚡ ${castSel ? '戦闘前に唱える（選択中）' : '速攻クリーチャーを戦闘前に唱える'}</button>` : (answered && castSel ? `<div class="hint" style="text-align:center">⚡ ${NM[0][slotOf(castSel)]} を戦闘前に唱えた</div>` : '')}
     ${fdn ? cardTextHtml(0) : ''}
     <div class="zhead" style="margin-top:8px"><span class="who">あなた</span>${fdn ? handHtml(0) : '<span></span>'}<span class="life">❤ ${life[0]}</span></div>
   </div>`;
@@ -1327,18 +1327,20 @@ function lineSection(title, inner) {
 // 手の表示：最善の展開（自分の最初のターン）で唱える呪文と攻撃まで書く（インスタント。読みは候補ごとに展開が違うので書かない）
 function planOf(o) {
   if (isRead(puzzle.mode) || !o.line) return null;
-  const pre = [], mid = []; let atk = null;
+  const pre = [], mid = [], post = []; let atk = null;
   for (const e of o.line) {
     if (e.t === 'turn') break;
     if (e.t === 'atk' && e.side === 0) atk = [0, 1, 2, 3, 4, 5].filter(i => e.mask >> i & 1);
-    if (e.t === 'cast' && e.by === 0) (atk ? mid : pre).push(e);
+    // 攻撃の後に唱える瞬速でないクリーチャーは、戦闘後のメインフェイズ
+    if (e.t === 'cast' && e.by === 0) (!atk ? pre : isCre(e.c) && !hcd(e.c).flash ? post : mid).push(e);
   }
-  return { pre, mid, atk: atk || [] };
+  return { pre, mid, post, atk: atk || [] };
 }
 const castName = e => isCre(e.c) ? `${NM[0][slotOf(e.c)]}を唱えて` : `${spellName(e)}${e.tg.length ? ' → ' + tgsLabel(e.tg) : ''}`;
-const planKey = x => x.atk.join() + '|' + x.pre.concat(x.mid).map(castName).sort().join('|');
+const planKey = x => x.atk.join() + '|' + x.pre.concat(x.mid).map(castName).sort().join('|') + '|' + x.post.map(castName).join('|');
 const planText = x => x.pre.map(e => isCre(e.c) ? castName(e) + ' ' : `${castName(e)} を先打ちして、`).join('')
-  + (!x.mid.length ? atkLabel(x.atk) : x.atk.length ? `${atkLabel(x.atk)}、戦闘中に${x.mid.map(castName).join('・')}` : `攻撃せず ${x.mid.map(castName).join('・')}`);
+  + (!x.mid.length ? atkLabel(x.atk) : x.atk.length ? `${atkLabel(x.atk)}、戦闘中に${x.mid.map(castName).join('・')}` : `攻撃せず ${x.mid.map(castName).join('・')}`)
+  + (x.post.length ? `、戦闘後に${x.post.map(e => NM[0][slotOf(e.c)]).join('・')}を唱える` : '');
 // 手をまとめる：唱える呪文・対象・攻撃が同じで、唱えるタイミング（攻撃の前／戦闘中）だけが違い、評価も同じ手は1つにする
 function groupOpts(opts) {
   const groups = [];
@@ -1477,7 +1479,7 @@ function twoResultHtml() {
   return `<div class="result">
     <div class="verdict ${vc}"><div class="big">${big}</div>
       <div class="small">${R.gr1 === 'best' && R.gr2 === 'best'
-        ? `${preLabel(preOpt.pre)}して、${atkLabel(you2.attackers)} → <b>${outLabel(you2.c)}</b>${read ? `（勝率 ${pct(R.o2[R.yi].ev)}）` : ''}`
+        ? `${isCre(preOpt.pre.card) ? preName(preOpt.pre) + 'を戦闘前に唱えて' : preLabel(preOpt.pre) + 'して'}、${atkLabel(you2.attackers)} → <b>${outLabel(you2.c)}</b>${read ? `（勝率 ${pct(R.o2[R.yi].ev)}）` : ''}`
         : `先打ち ${MARK[R.gr1]}：${preLabel(preOpt.pre)} → <b>${val1(preOpt)}</b><br>
       攻撃 ${MARK[R.gr2]}：${atkLabel(you2.attackers)} → <b>${outLabel(you2.c)}</b>${read ? `（勝率 ${pct(R.o2[R.yi].ev)}）` : ''}`}</div></div>
     <div class="hint">${hint.join('<br>')}</div>

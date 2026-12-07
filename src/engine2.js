@@ -1731,7 +1731,11 @@ const BASE_PLY = 10, DEPTHS2 = [10, 20, 30, 40, 60];
 // 問題の最初の局面（戦闘開始時）で唱えられる呪文ごとに、唱えた直後（相手が対応できる）の局面を作る
 function preCastStates(s0) {
   const sw = clone(s0); sw.phase = 'w1'; sw.win = { prio: 0, passes: 0, stack: [] };
-  const po = []; for (const id of new Set(sw.hand[0])) if (!isCreatureCard(id)) instantOptions(sw, 0, id, po);
+  // 速攻クリーチャーもインスタントと同じく、戦闘前に唱えて相手の対応（打ち消しなど）を見てから攻撃を選ぶ
+  const po = []; for (const id of new Set(sw.hand[0])) {
+    if (!isCreatureCard(id)) instantOptions(sw, 0, id, po);
+    else if (HC[id] && !HC[id].flash) creatureOptions(sw, 0, id, po);
+  }
   return po.map(o => {
     const s2 = clone(sw), ev = [];
     payCast(s2, 0, o, ev); s2.win.prio = 1; s2.win.passes = 1;
@@ -1793,16 +1797,7 @@ function rootOptions(board, life, hand, lands, tappedOp, maxPly, tp, hc, budgetM
   const solver = makeSolver(depths[0], tp);
   const s0 = initialState(board, life, hand, lands, tappedOp);
   s0.tkey = turnKey(s0);   // 最初の局面に戻るのもくり返し（最初の「攻撃しない」も同じ判断として数える）
-  const variants = [{ cast: null, s: s0, pre: [] }];
-  for (const id of new Set(s0.hand[0])) {
-    const H = HC[id];
-    if (!H || H.flash || H.cost > s0.mana[0]) continue;
-    const s1 = clone(s0);
-    s1.hand[0].splice(s1.hand[0].indexOf(id), 1);
-    s1.mana[0] -= H.cost; s1.quiet = false;
-    const c = s1.cr[0][H.slot]; c.alive = true; c.inHand = false; c.sick = true;
-    variants.push({ cast: id, s: s1, pre: [{ t: 'cast', by: 0, c: id, tg: [] }, { t: 'resolve', by: 0, c: id }, { t: 'enter', side: 0, i: H.slot }] });
-  }
+  const variants = [{ cast: null, s: s0, pre: [] }];   // 速攻クリーチャーを唱える手は、戦闘前に唱える呪文（preCastStates）に含む
   // 戦闘開始時（攻撃宣言の前）に唱える呪文：唱えた後、相手の対応を見てから攻撃を選ぶ（2段階）。値は、その後の攻撃をAIが最善に選んだ
   const preVariants = preCastStates(s0);
   // 1つの手の値と、それが読みの深さの限界に当たったか（全体の印 capped() は今までどおり残す）

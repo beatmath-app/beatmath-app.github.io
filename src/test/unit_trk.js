@@ -165,7 +165,11 @@ const best = os => Math.max(...os.map(o => o.value));
   const os = [R([E.WIN, E.WIN]), R([E.WIN - 2, E.WIN])]; E._t.gradeRead(os);
   ok(os[0].grade === 'best' && os[1].grade === 'loss', '読み：どの候補でもこのターンに勝てる手があれば、そうでない手は ×');
   const p = E.solveFdn(require('./q_lethal.json'), 0, false);
-  ok(p.opts.filter(o => o.grade === 'best' || o.grade === 'slow').length === 2 && E._t.fdnOK(p), '報告の問題：正解は2つだけ（殴らない手は ×）'); }
+  const c = p.opts.find(o => o.pre && o.pre.card === 'C0');
+  ok(c.grade === 'best' && E.winNow(c.c) && p.opts.filter(o => o.grade !== 'loss').length === 1 && E._t.fdnOK(p), '報告の問題：速攻クリーチャーを戦闘前に唱えればこのターンに勝てる。殴らない手などは ×'); }
+{ const p = E.solveFdn(require('./q_counter.json'), 0, false);
+  const c = p.opts.find(o => o.pre && o.pre.card === 'C0');
+  ok(c && c.c.n === 2 && !p.opts.some(o => E.winNow(o.c)), '速攻クリーチャーも戦闘前に唱える呪文として扱い、相手は打ち消せる（このターンには勝てない）'); }
 
 // --- 麻痺でタップされたまま攻撃できない手番は、にらみ合い（決着つかず）に数えない ---
 { const p = E.solveFdn(require('./q_stun.json'), 0, false);
