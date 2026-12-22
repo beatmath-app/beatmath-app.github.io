@@ -3636,7 +3636,7 @@ self.onmessage = function(e){
   } catch (err) { p = null; }
   self.postMessage({ id, puzzle: keepLines(p) });
 };`;
-const { CARDS, CARD_IDS, TRK_IDS, TRK_CR, trkBoardCr, gradeAfterRead } = (new Function(`var module;${v2src};return {CARDS, CARD_IDS, TRK_IDS, TRK_CR, trkBoardCr, gradeAfterRead};`))();
+const { CARDS, CARD_IDS, TRK_IDS, TRK_CR, trkBoardCr, gradeAfterRead, winNow } = (new Function(`var module;${v2src};return {CARDS, CARD_IDS, TRK_IDS, TRK_CR, trkBoardCr, gradeAfterRead, winNow};`))();   // 画面側では V1・V2 は使えない（ワーカーの中だけ）
 // モードの種類：読み（相手の手札が見えない）／インスタント（手札公開）／スター・トレック
 const isRead = m => m === 'read' || m === 'trkr', isFdn = m => m === 'fdn' || m === 'trk', isTrk = m => m === 'trk' || m === 'trkr';
 
@@ -4524,6 +4524,12 @@ function render() {
 
 function firstCast(line, side) { return line ? line.find(e => e.t === 'cast' && e.by === side && e.tg.length) : null; }
 function tgPlain(t) { return t[0] === 'P' ? sideName(t[1]) : t[0] === 'S' ? '呪文' : NM[t[0]][t[1]]; }
+// 負ける手の説明：攻撃したか、攻撃でタップしたか（警戒はタップしない）で書き分ける
+function lossReason(you) {
+  if (!you.attackers.length) return `攻撃しないと、先に相手にライフを削り切られます（${outLabel(you.c)}）。`;
+  const mine = allCr(0), taps = you.attackers.some(i => mine[i] && !mine[i].vg);
+  return `相手が最善を尽くすと、先にライフを削り切られます（${outLabel(you.c)}）。` + (taps && !you.c.mine ? '攻撃してタップした生物は、相手のターンにブロックできません。' : '');
+}
 function insight(you, bests) {
   const b = bests[0], P = puzzle, msgs = [];
   const isNaive = !you.pre && !you.cast && P.naiveBest.some(a => sameSet(a, you.attackers));
@@ -4532,7 +4538,8 @@ function insight(you, bests) {
     const oc = firstCast(you.line, 1);
     if (oc && you.attackers.length) msgs.push(`この攻撃には相手の${cname(oc.c)}が刺さります（→ ${oc.tg.map(tgPlain).join('・')}）。`);
     if (you.grade === 'loss' && you.c.cls === 'win') msgs.push(`<b>このターンに勝てる</b>のに、この手では決着が先に延びます（${outLabel(you.c)}）。相手に手番を渡すと、引いたカードで逆転される余地を与えます。`);
-    else if (you.grade === 'loss') msgs.push('相手の最善の反撃で先にライフを削り切られます。攻撃してタップした生物は、相手のターンにブロックできません。');
+    else if (you.grade === 'loss' && you.c.cls === 'open') msgs.push(`${winNow(b.c) ? '<b>このターンに勝てる</b>のに、' : ''}この手では勝ち切れません（${outLabel(you.c)}）。`);
+    else if (you.grade === 'loss') msgs.push(lossReason(you));
     else if (you.grade === 'slow' && lifeWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点の<b>ライフが最善より少なく</b>なっています。');
     else if (you.grade === 'slow' && sameTurnWorse(you, b)) msgs.push('最善と同じターンに勝てますが、勝った時点で<b>クリーチャーや手札を余計に失って</b>います。必要のない攻撃や呪文は控えましょう。');
     else if (you.grade === 'slow') msgs.push(`勝てますが、最善（${outLabel(b.c)}）より決着が遅くなり、相手に余計な手番を与えます。`);
@@ -4660,7 +4667,7 @@ function readResultHtml() {
   if (!you.cells.some(c => c.c.cls === 'win')) hint += you.grade === 'slow'
     ? `<br>どの候補でも<b>一度も勝てない</b>ので◎にはなりませんが、勝率は最善と同じなので○（正解扱い）です。`
     : `<br>どの候補でも<b>一度も勝てない</b>手です。勝率が最善と同じなら○になりますが、最善より低いため不正解です。`;
-  if (you.grade !== 'best' && top.cells.every(c => !c || V2.winNow(c.c))) hint += `<br>最善手なら相手の手札に関係なく<b>このターンに勝てる</b>ので、勝ちを延ばす手は×です。`;
+  if (you.grade !== 'best' && top.cells.every(c => !c || winNow(c.c))) hint += `<br>最善手なら相手の手札に関係なく<b>このターンに勝てる</b>ので、勝ちを延ばす手は×です。`;
   if (you.grade !== 'best') hint += `<br>最善手（${optLabel(top)}）は、${caseSummary(top)}。`;
   const vopt = P.opts[vo], cell = vopt.cells[vs];
   return `<div class="result">
@@ -5379,7 +5386,14 @@ function showTutorial(i) {
   if (sk) sk.onclick = done;
   document.getElementById('tutN').onclick = () => last ? done() : showTutorial(i + 1);
 }
-document.getElementById('reset').onclick = () => { ALL_MODES.forEach(m => LEVELS.forEach(l => { stats[m][l] = emptyStats(); })); store.set('cd_stats3', stats); renderScore(); toast('成績をリセットしました（連続正解の自己ベストは残ります）'); };
+// 成績のリセットは2回押し（1回目で文言が変わり、4秒たつと元に戻る）
+let resetTimer = 0;
+document.getElementById('reset').onclick = e => {
+  const b = e.currentTarget, disarm = () => { clearTimeout(resetTimer); resetTimer = 0; b.textContent = '成績をリセット'; b.style.color = ''; };
+  if (!resetTimer) { b.textContent = 'もう一度押すと成績を消します'; b.style.color = 'var(--bad)'; resetTimer = setTimeout(disarm, 4000); return; }
+  disarm();
+  ALL_MODES.forEach(m => LEVELS.forEach(l => { stats[m][l] = emptyStats(); })); store.set('cd_stats3', stats); renderScore(); toast('成績をリセットしました（連続正解の自己ベストは残ります）');
+};
 document.getElementById('revBtn').onclick = startReview;
 document.getElementById('ryoBtn').onclick = () => showRyomon();
 document.getElementById('statBtn').onclick = showStats;

@@ -90,4 +90,8 @@ const R = (board, life, hand, lands, hc, tapped = 0) => E.rootOptions(board, lif
 { const p = E.solveFdn({ level: 'hard', board: { me: [{ p: 4, t: 5, ll: true }, { p: 2, t: 4 }, { p: 2, t: 1, df: true }], op: [{ p: 5, t: 6, fly: true, vg: true }, { p: 1, t: 1 }] },
     life: [4, 5], tapped: 0, hand: [['SURE'], ['JOUST']], lands: [2, 2], hc: [] }, 0, true);
   ok(p.best.cls === 'loss', 'チャンプブロックした1/1に突き通し：絆魂で回復させず、どの手でも負け（Discordの報告）'); }
+// --- 画面側のコードから、ワーカーの中にしかない V1・V2 を呼んでいない（呼ぶと答え合わせの画面が出なくなる） ---
+{ const t = require('fs').readFileSync(require('path').join(__dirname, '../template4.html'), 'utf8');
+  const ui = t.slice(t.indexOf('self.postMessage({ id, puzzle: keepLines(p) });'));
+  ok(ui.length > 1000 && !/\bV[12]\./.test(ui), '画面側のコードで V1・V2 を使っていない'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
